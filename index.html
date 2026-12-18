@@ -130,7 +130,6 @@
   .panel button.ctl:hover { background: rgba(140, 170, 255, 0.10); color: #dbe6ff; }
   .panel button.ctl:active { transform: scale(0.96); }
   .panel button.ctl.active { background: rgba(140, 170, 255, 0.16); color: #e6f0ff; }
-  .panel button.ctl:disabled { opacity: 0.35; cursor: default; }
 
   @media (max-width: 640px) {
     .hero { top: 12%; }
@@ -194,8 +193,6 @@
   </label>
   <button id="stormBtn" class="ctl active" aria-label="Storm"></button>
   <button id="audioBtn" class="ctl active" aria-label="Sound"></button>
-  <button id="obliqueRefreshBtn" class="ctl" aria-label="Refresh quote" title="Refresh quote"></button>
-  <button id="obliqueBtn" class="ctl active" aria-label="Hide quotes" aria-pressed="true" title="Hide quotes"></button>
   <button id="heroBtn" class="ctl active" aria-label="Title"></button>
   <button id="fsBtn" class="ctl" aria-label="Fullscreen"></button>
 </div>
@@ -276,8 +273,6 @@
   const obliqueText = document.getElementById('oblique-text');
   let obliqueIndex = -1;
   let obliqueHideTimer = null;
-  let obliqueTimer = null;
-  let obliqueEnabled = true;
 
   function hideObliqueStrategy() {
     clearTimeout(obliqueHideTimer);
@@ -286,14 +281,7 @@
     obliqueEl.setAttribute('aria-hidden', 'true');
   }
 
-  function restartObliqueTimer() {
-    clearInterval(obliqueTimer);
-    obliqueTimer = null;
-    if (obliqueEnabled) obliqueTimer = setInterval(showObliqueStrategy, OBLIQUE_INTERVAL);
-  }
-
   function showObliqueStrategy() {
-    if (!obliqueEnabled) return;
     let index = Math.floor(Math.random() * OBLIQUE_STRATEGIES.length);
     if (OBLIQUE_STRATEGIES.length > 1 && index === obliqueIndex) {
       index = (index + 1) % OBLIQUE_STRATEGIES.length;
@@ -1008,22 +996,6 @@
     saveSettings();
   });
 
-  const obliqueRefreshBtn = document.getElementById('obliqueRefreshBtn');
-  const obliqueBtn = document.getElementById('obliqueBtn');
-  obliqueRefreshBtn.addEventListener('click', () => {
-    if (!obliqueEnabled) return;
-    showObliqueStrategy();
-    restartObliqueTimer();
-  });
-  obliqueBtn.addEventListener('click', () => {
-    obliqueEnabled = !obliqueEnabled;
-    if (obliqueEnabled) showObliqueStrategy();
-    else hideObliqueStrategy();
-    restartObliqueTimer();
-    renderIcons();
-    saveSettings();
-  });
-
   const fsBtn = document.getElementById('fsBtn');
   fsBtn.addEventListener('click', () => {
     if (!document.documentElement.requestFullscreen) return;
@@ -1059,22 +1031,12 @@
     compress: `<svg ${SVG_ATTR}><path d="M6 2v4H2M14 6h-4V2M10 14v-4h4M2 10h4v4"/></svg>`,
     eye: `<svg ${SVG_ATTR}><path d="M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8s-2.5 4.5-6.5 4.5S1.5 8 1.5 8z"/><circle cx="8" cy="8" r="1.8"/></svg>`,
     eyeOff: `<svg ${SVG_ATTR}><path d="M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8s-2.5 4.5-6.5 4.5S1.5 8 1.5 8z"/><path d="M2.5 2.5l11 11"/></svg>`,
-    refresh: `<svg ${SVG_ATTR}><path d="M13.5 6A5.5 5.5 0 1 0 14 10"/><path d="M13.5 2.5V6H10"/></svg>`,
-    quote: `<svg ${SVG_ATTR}><path d="M3 3h10v8H8l-3 3v-3H3z"/><path d="M6 6h4M6 8h3"/></svg>`,
-    quoteOff: `<svg ${SVG_ATTR}><path d="M3 3h10v8H8l-3 3v-3H3z"/><path d="M6 6h4M6 8h3M2.5 2.5l11 11"/></svg>`,
   };
 
   function renderIcons() {
     stormBtn.innerHTML = ICONS.bolt;
     audioBtn.innerHTML = audioOn ? ICONS.soundOn : ICONS.soundOff;
     audioBtn.setAttribute('aria-label', audioOn ? 'Mute sound' : 'Enable sound');
-    obliqueRefreshBtn.innerHTML = ICONS.refresh;
-    obliqueRefreshBtn.disabled = !obliqueEnabled;
-    obliqueBtn.innerHTML = obliqueEnabled ? ICONS.quote : ICONS.quoteOff;
-    obliqueBtn.classList.toggle('active', obliqueEnabled);
-    obliqueBtn.setAttribute('aria-pressed', String(obliqueEnabled));
-    obliqueBtn.setAttribute('aria-label', obliqueEnabled ? 'Hide quotes' : 'Show quotes');
-    obliqueBtn.setAttribute('title', obliqueEnabled ? 'Hide quotes' : 'Show quotes');
     fsBtn.innerHTML = document.fullscreenElement ? ICONS.compress : ICONS.expand;
     fsBtn.setAttribute('aria-label', document.fullscreenElement ? 'Exit fullscreen' : 'Fullscreen');
     const hidden = hero.classList.contains('hidden');
@@ -1093,7 +1055,6 @@
         padVolume: padSlider.value,
         storm,
         audio: audioOn,
-        obliqueEnabled,
         heroHidden: hero.classList.contains('hidden'),
       }));
     } catch (e) { /* storage non disponibile */ }
@@ -1116,10 +1077,6 @@
       audioOn = !!s.audio;
       audioBtn.classList.toggle('active', audioOn);
     }
-    if (s.obliqueEnabled !== undefined) {
-      obliqueEnabled = !!s.obliqueEnabled;
-      if (!obliqueEnabled) hideObliqueStrategy();
-    }
     if (s.heroHidden) {
       hero.classList.add('hidden');
       heroBtn.classList.remove('active');
@@ -1141,7 +1098,7 @@
   renderIcons();
   ensureCount(true);
   requestAnimationFrame(frame);
-  restartObliqueTimer();
+  setInterval(showObliqueStrategy, OBLIQUE_INTERVAL);
 
   // Audio: prova l'avvio automatico all'apertura; se il browser lo blocca,
   // si sblocca al primo contatto di qualsiasi tipo (click, tasto, touch)

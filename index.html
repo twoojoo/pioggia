@@ -54,6 +54,24 @@
   @keyframes shimmer { to { background-position: 300% 0; } }
   @keyframes fadein { to { opacity: 0.85; } }
 
+  .oblique {
+    position: fixed; left: 50%; top: 48%; z-index: 2;
+    width: min(760px, calc(100% - 48px));
+    transform: translate(-50%, 10px);
+    opacity: 0; pointer-events: none; text-align: center;
+    color: #cdd9ff; transition: opacity 1.2s ease, transform 1.2s ease;
+  }
+  .oblique.visible { opacity: 1; transform: translate(-50%, 0); }
+  .oblique-label {
+    display: block; margin-bottom: 14px; color: #8ba3c2;
+    font-size: 10px; letter-spacing: 0.28em; text-transform: uppercase;
+  }
+  .oblique-quote {
+    display: block; font-size: clamp(1rem, 2.4vw, 1.45rem);
+    font-weight: 300; line-height: 1.5; letter-spacing: 0.04em;
+    text-wrap: balance; text-shadow: 0 2px 18px rgba(4, 6, 13, 0.8);
+  }
+
   .panel {
     position: fixed; left: 50%; bottom: 22px; z-index: 3;
     transform: translateX(-50%) translateY(12px);
@@ -112,9 +130,11 @@
   .panel button.ctl:hover { background: rgba(140, 170, 255, 0.10); color: #dbe6ff; }
   .panel button.ctl:active { transform: scale(0.96); }
   .panel button.ctl.active { background: rgba(140, 170, 255, 0.16); color: #e6f0ff; }
+  .panel button.ctl:disabled { opacity: 0.35; cursor: default; }
 
   @media (max-width: 640px) {
     .hero { top: 12%; }
+    .oblique { top: 46%; width: calc(100% - 40px); }
     .panel { bottom: 14px; justify-content: flex-end; max-width: 92vw; }
   }
 </style>
@@ -150,6 +170,21 @@
   <p lang="en">move for the wind · click high for lightning · click low for a splash</p>
 </header>
 
+<div id="oblique" class="oblique" role="status" aria-live="polite" aria-atomic="true" aria-hidden="true">
+  <span class="oblique-label">Oblique Strategies · Brian Eno</span>
+  <span id="oblique-text" class="oblique-quote"></span>
+</div>
+
+<script>
+  // Applica lo stato del titolo PRIMA del primo paint: niente flash se era nascosto
+  try {
+    var savedHero = JSON.parse(localStorage.getItem('pioggia-settings'));
+    if (savedHero && savedHero.heroHidden) {
+      document.querySelector('.hero').classList.add('hidden');
+    }
+  } catch (e) {}
+</script>
+
 <div class="panel">
   <label class="ctl">Rain
     <input id="intensity" type="range" min="0" max="100" value="60">
@@ -159,8 +194,10 @@
   </label>
   <button id="stormBtn" class="ctl active" aria-label="Storm"></button>
   <button id="audioBtn" class="ctl active" aria-label="Sound"></button>
-  <button id="fsBtn" class="ctl" aria-label="Fullscreen"></button>
+  <button id="obliqueRefreshBtn" class="ctl" aria-label="Refresh quote" title="Refresh quote"></button>
+  <button id="obliqueBtn" class="ctl active" aria-label="Hide quotes" aria-pressed="true" title="Hide quotes"></button>
   <button id="heroBtn" class="ctl active" aria-label="Title"></button>
+  <button id="fsBtn" class="ctl" aria-label="Fullscreen"></button>
 </div>
 
 <script>
@@ -203,6 +240,72 @@
 
   const wind = { value: 0, target: 0 };
   const mouse = { x: 0, y: 0, tx: 0, ty: 0, active: false, pulse: 0, init: false };
+
+  // ---------- easter egg ----------
+  const clickTimes = [];
+
+  // ---------- Oblique Strategies: una frase casuale ogni 5 minuti ----------
+  const OBLIQUE_STRATEGIES = [
+    'Honor thy error as a hidden intention',
+    'Use an old idea',
+    'What would your best self do?',
+    'Is it unique?',
+    'Make the instrumentation more dramatic',
+    "Don't worry about the music",
+    'A line has two sides',
+    'Take away the elements to the nearest fair',
+    'The objective is not to arrive',
+    'Once something has been done, it can be done again',
+    'Allowance can be a curse',
+    'What is the style of this situation?',
+    'Do not be frightened of being obscure',
+    'How would you know?',
+    'Emphasize the fatal flaw',
+    'Gardens contain the seeds of happiness',
+    'Go to the edge of the universe',
+    'Maybe it is time to leave',
+    'Only one word',
+    'The elements might be simply ignored',
+    'Use the unavailable',
+    'What can you do with what you have?',
+    'Ask your body',
+  ];
+  const OBLIQUE_INTERVAL = 5 * 60 * 1000;
+  const OBLIQUE_VISIBLE_FOR = 8000;
+  const obliqueEl = document.getElementById('oblique');
+  const obliqueText = document.getElementById('oblique-text');
+  let obliqueIndex = -1;
+  let obliqueHideTimer = null;
+  let obliqueTimer = null;
+  let obliqueEnabled = true;
+
+  function hideObliqueStrategy() {
+    clearTimeout(obliqueHideTimer);
+    obliqueHideTimer = null;
+    obliqueEl.classList.remove('visible');
+    obliqueEl.setAttribute('aria-hidden', 'true');
+  }
+
+  function restartObliqueTimer() {
+    clearInterval(obliqueTimer);
+    obliqueTimer = null;
+    if (obliqueEnabled) obliqueTimer = setInterval(showObliqueStrategy, OBLIQUE_INTERVAL);
+  }
+
+  function showObliqueStrategy() {
+    if (!obliqueEnabled) return;
+    let index = Math.floor(Math.random() * OBLIQUE_STRATEGIES.length);
+    if (OBLIQUE_STRATEGIES.length > 1 && index === obliqueIndex) {
+      index = (index + 1) % OBLIQUE_STRATEGIES.length;
+    }
+    obliqueIndex = index;
+    obliqueText.textContent = OBLIQUE_STRATEGIES[index];
+    obliqueEl.classList.add('visible');
+    obliqueEl.setAttribute('aria-hidden', 'false');
+    clearTimeout(obliqueHideTimer);
+    obliqueHideTimer = setTimeout(hideObliqueStrategy, OBLIQUE_VISIBLE_FOR);
+  }
+
   const baseWind = t => 70 * Math.sin(t * 0.00023) + 35 * Math.sin(t * 0.00071 + 2);
 
   // Fulmini
@@ -211,12 +314,14 @@
   let flash = 0;
   let boltPts = null;
   let boltLife = 0;
+  let boltWide = false;
 
   // ---------- audio: pioggia continua + tuoni realistici ----------
 
   let audioOn = true, audioCtx = null;
   let master = null, convolver = null, rainGain = null;
   let whiteBuf = null, brownBuf = null;
+  let splashBuf = null, splashLoadPromise = null;
   let lastThunderAt = -Infinity;
   let padFilter = null, padGain = null, padTimer = null, padChordIdx = 0;
 
@@ -253,6 +358,27 @@
       }
     }
     return buf;
+  }
+
+  function loadSplashBuffer() {
+    if (splashBuf) return Promise.resolve(splashBuf);
+    if (splashLoadPromise) return splashLoadPromise;
+    if (typeof fetch !== 'function') return Promise.resolve(null);
+    splashLoadPromise = fetch('splash-step.wav')
+      .then(response => {
+        if (!response.ok) throw new Error('Audio splash non disponibile');
+        return response.arrayBuffer();
+      })
+      .then(data => audioCtx.decodeAudioData(data))
+      .then(buffer => {
+        splashBuf = buffer;
+        return buffer;
+      })
+      .catch(() => {
+        splashLoadPromise = null;
+        return null;
+      });
+    return splashLoadPromise;
   }
 
   function ensureAudio() {
@@ -320,6 +446,7 @@
       padGain.connect(padSend); padSend.connect(convolver);
     }
     if (audioCtx.state === 'suspended') audioCtx.resume();
+    loadSplashBuffer();
     updateRainLevel();
     updatePadLevel();
     if (!padTimer) padChord();
@@ -422,6 +549,24 @@
     src.start(t0); src.stop(endT + 0.1);
   }
 
+  // ---------- splash interattivo ----------
+
+  function splashSound() {
+    if (!audioOn || !audioCtx) return;
+    loadSplashBuffer().then(buffer => {
+      if (!buffer || !audioOn || !audioCtx) return;
+      const src = audioCtx.createBufferSource();
+      src.buffer = buffer;
+      if (src.playbackRate) src.playbackRate.value = 0.98 + Math.random() * 0.04;
+      const g = audioCtx.createGain();
+      g.gain.value = 0.65;
+      src.connect(g); g.connect(master);
+      const send = audioCtx.createGain(); send.gain.value = 0.08;
+      g.connect(send); send.connect(convolver);
+      src.start();
+    });
+  }
+
   // ---------- gocce ----------
 
   function makeDrop(layerIdx, initial) {
@@ -501,8 +646,6 @@
     }
     if (particles.length > 750) particles.splice(0, particles.length - 750);
     wind.target = clamp(wind.target + rand(-250, 250), -700, 700);
-    flash = Math.max(flash, 0.25);
-    thunder(rand(0, 0.25), true);
   }
 
   // ---------- fulmine ----------
@@ -527,7 +670,8 @@
   function triggerBolt(atX, distance, manual) {
     const x0 = atX !== undefined ? atX : rand(W * 0.1, W * 0.9);
     boltPts = makeBolt(x0, -20, x0 + rand(-120, 120), H * 0.9, 90, 5);
-    boltLife = 0.28;
+    boltLife = 0.45;
+    boltWide = false;
     flash = 1;
     setTimeout(() => { flash = Math.max(flash, 0.65); }, 130);
     setTimeout(() => { flash = Math.max(flash, 0.4); }, 260);
@@ -598,7 +742,6 @@
       mouse.y += (mouse.ty - mouse.y) * k;
     }
     mouse.pulse = Math.max(0, mouse.pulse - dt * 2.5);
-
     ensureCount(false);
 
     if (now > nextBolt) triggerBolt();
@@ -648,6 +791,7 @@
     ctx.fillRect(0, 0, W, H);
     ctx.fillStyle = moonGrad;
     ctx.fillRect(0, 0, W, H);
+
 
     for (const m of mists) {
       ctx.globalAlpha = m.a;
@@ -701,11 +845,11 @@
       ctx.shadowColor = 'rgba(160, 190, 255, 0.9)';
       ctx.shadowBlur = 26;
       ctx.strokeStyle = 'rgba(205, 225, 255, ' + a + ')';
-      ctx.lineWidth = 2.2;
+      ctx.lineWidth = boltWide ? 3.5 : 2.2;
       ctx.stroke();
       ctx.restore();
       ctx.strokeStyle = 'rgba(255, 255, 255, ' + a + ')';
-      ctx.lineWidth = 1;
+      ctx.lineWidth = boltWide ? 1.6 : 1;
       ctx.stroke();
     }
 
@@ -733,6 +877,7 @@
         ctx.stroke();
       }
     }
+
   }
 
   // ---------- input ----------
@@ -792,9 +937,39 @@
   window.addEventListener('pointerdown', e => {
     if (audioOn) ensureAudio(); // sblocca l'audio nel gesture utente
     if (e.target instanceof Element && e.target.closest('.panel')) return;
+    const clickNow = performance.now();
+    const clickX = e.clientX;
+    const upper = e.clientY <= H * 0.75;
+    if (upper) {
+      clickTimes.push(clickNow);
+      while (clickTimes.length && clickNow - clickTimes[0] > 2000) clickTimes.shift();
+    } else {
+      clickTimes.length = 0; // click nella zona schizzo: azzera la serie di click in alto
+    }
+    let eggBolt = false;
+    if (clickTimes.length >= 5) {
+      clickTimes.length = 0;
+      boltPts = makeBolt(clickX, -20, clickX + rand(-90, 90), H * 0.95, 140, 6);
+      boltLife = 1.8;
+      boltWide = true;
+      flash = 1;
+      thunder(0, true);
+      setTimeout(() => { // secondo colpo per rendere l'easter egg evidente
+        boltPts = makeBolt(clickX, -20, clickX + rand(-90, 90), H * 0.95, 140, 6);
+        boltLife = 1.4;
+        boltWide = true;
+        flash = Math.max(flash, 0.8);
+      }, 300);
+      eggBolt = true;
+    }
     mouse.pulse = 1;
-    if (e.clientY > H * 0.75) burst(e.clientX, e.clientY);
-    else triggerBolt(e.clientX, rand(0, 0.2), true); // fulmine proche nel punto cliccato
+    if (!eggBolt) {
+      if (upper) triggerBolt(e.clientX, rand(0, 0.2), true); // fulmine proche nel punto cliccato
+      else {
+        burst(e.clientX, e.clientY);
+        splashSound();
+      }
+    }
   });
 
   document.addEventListener('pointerleave', () => { mouse.active = false; });
@@ -829,6 +1004,22 @@
     } else if (audioCtx) {
       audioCtx.suspend();
     }
+    renderIcons();
+    saveSettings();
+  });
+
+  const obliqueRefreshBtn = document.getElementById('obliqueRefreshBtn');
+  const obliqueBtn = document.getElementById('obliqueBtn');
+  obliqueRefreshBtn.addEventListener('click', () => {
+    if (!obliqueEnabled) return;
+    showObliqueStrategy();
+    restartObliqueTimer();
+  });
+  obliqueBtn.addEventListener('click', () => {
+    obliqueEnabled = !obliqueEnabled;
+    if (obliqueEnabled) showObliqueStrategy();
+    else hideObliqueStrategy();
+    restartObliqueTimer();
     renderIcons();
     saveSettings();
   });
@@ -868,12 +1059,22 @@
     compress: `<svg ${SVG_ATTR}><path d="M6 2v4H2M14 6h-4V2M10 14v-4h4M2 10h4v4"/></svg>`,
     eye: `<svg ${SVG_ATTR}><path d="M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8s-2.5 4.5-6.5 4.5S1.5 8 1.5 8z"/><circle cx="8" cy="8" r="1.8"/></svg>`,
     eyeOff: `<svg ${SVG_ATTR}><path d="M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8s-2.5 4.5-6.5 4.5S1.5 8 1.5 8z"/><path d="M2.5 2.5l11 11"/></svg>`,
+    refresh: `<svg ${SVG_ATTR}><path d="M13.5 6A5.5 5.5 0 1 0 14 10"/><path d="M13.5 2.5V6H10"/></svg>`,
+    quote: `<svg ${SVG_ATTR}><path d="M3 3h10v8H8l-3 3v-3H3z"/><path d="M6 6h4M6 8h3"/></svg>`,
+    quoteOff: `<svg ${SVG_ATTR}><path d="M3 3h10v8H8l-3 3v-3H3z"/><path d="M6 6h4M6 8h3M2.5 2.5l11 11"/></svg>`,
   };
 
   function renderIcons() {
     stormBtn.innerHTML = ICONS.bolt;
     audioBtn.innerHTML = audioOn ? ICONS.soundOn : ICONS.soundOff;
     audioBtn.setAttribute('aria-label', audioOn ? 'Mute sound' : 'Enable sound');
+    obliqueRefreshBtn.innerHTML = ICONS.refresh;
+    obliqueRefreshBtn.disabled = !obliqueEnabled;
+    obliqueBtn.innerHTML = obliqueEnabled ? ICONS.quote : ICONS.quoteOff;
+    obliqueBtn.classList.toggle('active', obliqueEnabled);
+    obliqueBtn.setAttribute('aria-pressed', String(obliqueEnabled));
+    obliqueBtn.setAttribute('aria-label', obliqueEnabled ? 'Hide quotes' : 'Show quotes');
+    obliqueBtn.setAttribute('title', obliqueEnabled ? 'Hide quotes' : 'Show quotes');
     fsBtn.innerHTML = document.fullscreenElement ? ICONS.compress : ICONS.expand;
     fsBtn.setAttribute('aria-label', document.fullscreenElement ? 'Exit fullscreen' : 'Fullscreen');
     const hidden = hero.classList.contains('hidden');
@@ -892,6 +1093,7 @@
         padVolume: padSlider.value,
         storm,
         audio: audioOn,
+        obliqueEnabled,
         heroHidden: hero.classList.contains('hidden'),
       }));
     } catch (e) { /* storage non disponibile */ }
@@ -914,6 +1116,10 @@
       audioOn = !!s.audio;
       audioBtn.classList.toggle('active', audioOn);
     }
+    if (s.obliqueEnabled !== undefined) {
+      obliqueEnabled = !!s.obliqueEnabled;
+      if (!obliqueEnabled) hideObliqueStrategy();
+    }
     if (s.heroHidden) {
       hero.classList.add('hidden');
       heroBtn.classList.remove('active');
@@ -935,6 +1141,7 @@
   renderIcons();
   ensureCount(true);
   requestAnimationFrame(frame);
+  restartObliqueTimer();
 
   // Audio: prova l'avvio automatico all'apertura; se il browser lo blocca,
   // si sblocca al primo contatto di qualsiasi tipo (click, tasto, touch)

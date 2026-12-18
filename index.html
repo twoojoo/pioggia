@@ -15,6 +15,10 @@
     background: #04060d;
     font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
   }
+  @media (pointer: fine) {
+    html, body { cursor: none; } /* cursore custom disegnato sulla canvas */
+  }
+  .panel { cursor: auto; }
   #scene { position: fixed; inset: 0; z-index: 0; display: block; }
 
   .vignette {
@@ -25,7 +29,9 @@
   .hero {
     position: fixed; top: 16%; left: 0; right: 0; z-index: 2;
     text-align: center; pointer-events: none; padding: 0 16px;
+    transition: opacity 0.4s ease;
   }
+  .hero.hidden { opacity: 0; }
   .hero h1 {
     margin: 0 0 18px;
     font-size: clamp(3rem, 11vw, 7.5rem);
@@ -53,38 +59,63 @@
     transform: translateX(-50%) translateY(12px);
     opacity: 0; pointer-events: none;
     transition: opacity 0.35s ease, transform 0.35s ease;
-    display: flex; gap: 14px; align-items: center; flex-wrap: wrap;
-    padding: 12px 18px; border-radius: 16px;
-    background: rgba(13, 20, 40, 0.55);
-    border: 1px solid rgba(150, 180, 255, 0.18);
-    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
-    color: #c7d3f5; font-size: 13px; font-weight: 500;
-    letter-spacing: 0.06em;
-    box-shadow: 0 8px 32px rgba(0, 0, 20, 0.45);
+    display: flex; gap: 12px; align-items: center; flex-wrap: wrap; justify-content: flex-end;
+    padding: 8px 16px; border-radius: 999px;
+    background: rgba(10, 16, 34, 0.28);
+    border: 1px solid rgba(150, 180, 255, 0.10);
+    backdrop-filter: blur(24px) saturate(140%); -webkit-backdrop-filter: blur(24px) saturate(140%);
+    color: #aeb9d9; font-size: 12px; font-weight: 400;
+    letter-spacing: 0.04em;
   }
   .panel.visible {
     opacity: 1; pointer-events: auto;
     transform: translateX(-50%) translateY(0);
   }
   .panel .ctl { display: flex; align-items: center; gap: 8px; }
-  .panel input[type="range"] { accent-color: #8ab4ff; width: 110px; cursor: pointer; }
+  .panel input[type="range"] {
+    -webkit-appearance: none; appearance: none;
+    width: 90px; height: 16px; background: transparent; cursor: pointer;
+  }
+  .panel input[type="range"]::-webkit-slider-runnable-track {
+    height: 3px; border-radius: 999px;
+    background: rgba(150, 180, 255, 0.18);
+  }
+  .panel input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none;
+    width: 12px; height: 12px; border-radius: 50%;
+    background: #8ab4ff; border: none;
+    margin-top: -4.5px;
+    transition: background 0.2s;
+  }
+  .panel input[type="range"]:hover::-webkit-slider-thumb { background: #a9c6ff; }
+  .panel input[type="range"]::-moz-range-track {
+    height: 3px; border-radius: 999px;
+    background: rgba(150, 180, 255, 0.18);
+  }
+  .panel input[type="range"]::-moz-range-progress {
+    height: 3px; border-radius: 999px;
+    background: rgba(138, 180, 255, 0.45);
+  }
+  .panel input[type="range"]::-moz-range-thumb {
+    width: 12px; height: 12px; border-radius: 50%;
+    background: #8ab4ff; border: none;
+  }
   .panel button.ctl {
-    background: rgba(140, 170, 255, 0.08); color: #c7d3f5;
-    border: 1px solid rgba(150, 180, 255, 0.25);
-    padding: 7px 12px; border-radius: 10px; cursor: pointer;
+    background: transparent; color: #aeb9d9;
+    border: 1px solid transparent;
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 28px; height: 28px; padding: 0; border-radius: 999px; cursor: pointer;
     font: inherit; letter-spacing: inherit;
-    transition: background 0.25s, transform 0.15s;
+    transition: background 0.25s, color 0.25s, transform 0.15s;
   }
-  .panel button.ctl:hover { background: rgba(140, 170, 255, 0.2); }
-  .panel button.ctl:active { transform: scale(0.95); }
-  .panel button.ctl.active {
-    background: rgba(140, 170, 255, 0.35);
-    border-color: rgba(180, 205, 255, 0.6);
-  }
+  .panel button.ctl svg { width: 15px; height: 15px; display: block; }
+  .panel button.ctl:hover { background: rgba(140, 170, 255, 0.10); color: #dbe6ff; }
+  .panel button.ctl:active { transform: scale(0.96); }
+  .panel button.ctl.active { background: rgba(140, 170, 255, 0.16); color: #e6f0ff; }
 
   @media (max-width: 640px) {
     .hero { top: 12%; }
-    .panel { bottom: 14px; justify-content: center; max-width: 92vw; }
+    .panel { bottom: 14px; justify-content: flex-end; max-width: 92vw; }
   }
 </style>
 </head>
@@ -120,12 +151,16 @@
 </header>
 
 <div class="panel">
-  <label class="ctl">Intensity
+  <label class="ctl">Rain
     <input id="intensity" type="range" min="0" max="100" value="60">
   </label>
-  <button id="stormBtn" class="ctl active">⛈ Storm</button>
-  <button id="audioBtn" class="ctl active">🔊 Sound</button>
-  <button id="fsBtn" class="ctl">⛶ Fullscreen</button>
+  <label class="ctl">Music
+    <input id="padVolume" type="range" min="0" max="100" value="60">
+  </label>
+  <button id="stormBtn" class="ctl active" aria-label="Storm"></button>
+  <button id="audioBtn" class="ctl active" aria-label="Sound"></button>
+  <button id="fsBtn" class="ctl" aria-label="Fullscreen"></button>
+  <button id="heroBtn" class="ctl active" aria-label="Title"></button>
 </div>
 
 <script>
@@ -167,6 +202,7 @@
   let intensityMult = 0.9;
 
   const wind = { value: 0, target: 0 };
+  const mouse = { x: 0, y: 0, tx: 0, ty: 0, active: false, pulse: 0, init: false };
   const baseWind = t => 70 * Math.sin(t * 0.00023) + 35 * Math.sin(t * 0.00071 + 2);
 
   // Fulmini
@@ -285,17 +321,18 @@
     }
     if (audioCtx.state === 'suspended') audioCtx.resume();
     updateRainLevel();
+    updatePadLevel();
     if (!padTimer) padChord();
   }
 
-  function padNote(freq, t0, dur) {
+  function padNote(freq, t0, dur, attack) {
     const osc = audioCtx.createOscillator();
     osc.type = 'sine';
     osc.frequency.value = freq;
     const g = audioCtx.createGain();
     g.gain.setValueAtTime(0.0001, t0);
-    g.gain.exponentialRampToValueAtTime(0.04, t0 + dur * 0.35); // attacco lentissimo
-    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);      // rilascio lentissimo
+    g.gain.exponentialRampToValueAtTime(0.04, t0 + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur); // rilascio lentissimo
     osc.connect(g); g.connect(padFilter);
     osc.start(t0); osc.stop(t0 + dur + 0.1);
   }
@@ -304,10 +341,12 @@
     if (!audioOn || !audioCtx || audioCtx.state !== 'running') { padTimer = null; return; }
     const t0 = audioCtx.currentTime + 0.1;
     const dur = 18;
+    const first = padChordIdx === 0;
+    const attack = first ? 1.2 : 3; // il primo acorde entra subito, i successivi con dissolvenza morbida
     const chord = PAD_CHORDS[padChordIdx % PAD_CHORDS.length];
     padChordIdx++;
-    for (const f of chord) padNote(f, t0, dur);
-    padTimer = setTimeout(padChord, (dur - 6) * 1000); // accorde successivi con overlap
+    for (const f of chord) padNote(f, t0, dur, attack);
+    padTimer = setTimeout(padChord, (dur - 6) * 1000); // acorde successivi con overlap
   }
 
   function rainLevel() {
@@ -318,6 +357,12 @@
   function updateRainLevel() {
     if (!audioCtx || !rainGain) return;
     rainGain.gain.setTargetAtTime(audioOn ? rainLevel() : 0, audioCtx.currentTime, 0.4);
+  }
+
+  function updatePadLevel() {
+    if (!audioCtx || !padGain) return;
+    const v = Number(document.getElementById('padVolume').value) / 100;
+    padGain.gain.setTargetAtTime(v, audioCtx.currentTime, 0.4);
   }
 
   // distance: 0 = fulmine vicinissimo, 1 = lontanissimo
@@ -533,17 +578,26 @@
 
   // ---------- loop ----------
 
-  let last = performance.now();
+  let last = null;
   let rafOk = true;
 
   function frame(now) {
     window.__frames++;
-    const dt = Math.min(0.05, (now - last) / 1000);
+    if (!Number.isFinite(now)) now = last === null ? performance.now() : last;
+    if (last === null) last = now;
+    const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); // dt sempre finito e >= 0
     last = now;
     const t = now;
 
     wind.target += (baseWind(t) - wind.target) * Math.min(1, dt * 0.7);
-    wind.value += (wind.target - wind.value) * Math.min(1, dt * 3);
+    wind.value += (wind.target - wind.value) * Math.min(1, dt * 0.8); // risposta pigra e inerziale
+
+    if (mouse.active) {
+      const k = Math.min(1, dt * 12);
+      mouse.x += (mouse.tx - mouse.x) * k;
+      mouse.y += (mouse.ty - mouse.y) * k;
+    }
+    mouse.pulse = Math.max(0, mouse.pulse - dt * 2.5);
 
     ensureCount(false);
 
@@ -619,6 +673,7 @@
     // ondulazioni
     ctx.lineWidth = 1;
     for (const r of ripples) {
+      if (!(r.r > 0) || !isFinite(r.r)) continue; // guarda anti raggio negativo/NaN
       const a = (1 - r.r / r.maxR) * r.base;
       if (a <= 0) continue;
       ctx.strokeStyle = 'rgba(185, 215, 255, ' + a + ')';
@@ -659,6 +714,25 @@
       ctx.fillStyle = 'rgba(190, 215, 255, ' + (flash * 0.22) + ')';
       ctx.fillRect(0, 0, W, H);
     }
+
+    // cursore custom: punto + alone, con onda che si espande al click
+    if (mouse.active) {
+      ctx.beginPath();
+      ctx.arc(mouse.x, mouse.y, 3, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(139, 163, 194, 0.9)';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(mouse.x, mouse.y, 9, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(139, 163, 194, 0.30)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      if (mouse.pulse > 0) {
+        ctx.beginPath();
+        ctx.arc(mouse.x, mouse.y, 9 + (1 - mouse.pulse) * 26, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(139, 163, 194, ' + (mouse.pulse * 0.5) + ')';
+        ctx.stroke();
+      }
+    }
   }
 
   // ---------- input ----------
@@ -694,7 +768,13 @@
 
   let lastPX = null;
   window.addEventListener('pointermove', e => {
-    if (e.target instanceof Element && e.target.closest('.panel')) {
+    const overPanel = e.target instanceof Element && e.target.closest('.panel');
+    if (e.pointerType === 'mouse') {
+      if (!mouse.init) { mouse.x = e.clientX; mouse.y = e.clientY; mouse.init = true; }
+      mouse.tx = e.clientX; mouse.ty = e.clientY;
+      mouse.active = !overPanel;
+    }
+    if (overPanel) {
       showPanel(); // hover: azzera il timer
       return;
     }
@@ -704,7 +784,7 @@
     }
     if (lastPX !== null) {
       const dx = e.clientX - lastPX;
-      wind.target = clamp(wind.target + dx * 5, -700, 700);
+      wind.target = clamp(wind.target + dx * 2, -450, 450);
     }
     lastPX = e.clientX;
   });
@@ -712,14 +792,24 @@
   window.addEventListener('pointerdown', e => {
     if (audioOn) ensureAudio(); // sblocca l'audio nel gesture utente
     if (e.target instanceof Element && e.target.closest('.panel')) return;
+    mouse.pulse = 1;
     if (e.clientY > H * 0.75) burst(e.clientX, e.clientY);
     else triggerBolt(e.clientX, rand(0, 0.2), true); // fulmine proche nel punto cliccato
   });
+
+  document.addEventListener('pointerleave', () => { mouse.active = false; });
 
   const slider = document.getElementById('intensity');
   slider.addEventListener('input', () => {
     intensityMult = (slider.value / 100) * 1.5;
     updateRainLevel();
+    saveSettings();
+  });
+
+  const padSlider = document.getElementById('padVolume');
+  padSlider.addEventListener('input', () => {
+    updatePadLevel();
+    saveSettings();
   });
 
   const stormBtn = document.getElementById('stormBtn');
@@ -727,18 +817,20 @@
     storm = !storm;
     stormBtn.classList.toggle('active', storm);
     if (storm) nextBolt = Math.min(nextBolt, performance.now() + rand(400, 1200));
+    saveSettings();
   });
 
   const audioBtn = document.getElementById('audioBtn');
   audioBtn.addEventListener('click', () => {
     audioOn = !audioOn;
     audioBtn.classList.toggle('active', audioOn);
-    audioBtn.textContent = audioOn ? '🔊 Sound' : '🔇 Sound';
     if (audioOn) {
       ensureAudio();
     } else if (audioCtx) {
       audioCtx.suspend();
     }
+    renderIcons();
+    saveSettings();
   });
 
   const fsBtn = document.getElementById('fsBtn');
@@ -753,11 +845,85 @@
   document.addEventListener('fullscreenchange', () => {
     const fs = !!document.fullscreenElement;
     fsBtn.classList.toggle('active', fs);
-    fsBtn.textContent = fs ? '⛶ Exit' : '⛶ Fullscreen';
+    renderIcons();
   });
 
+  const hero = document.querySelector('.hero');
+  const heroBtn = document.getElementById('heroBtn');
+  heroBtn.addEventListener('click', () => {
+    const hidden = hero.classList.toggle('hidden');
+    heroBtn.classList.toggle('active', !hidden);
+    renderIcons();
+    saveSettings();
+  });
+
+  // ---------- icone SVG monocromatiche ----------
+
+  const SVG_ATTR = 'viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"';
+  const ICONS = {
+    bolt: `<svg ${SVG_ATTR}><path d="M9.5 1.5 4.5 9h3l-1 5.5L11.5 7h-3z"/></svg>`,
+    soundOn: `<svg ${SVG_ATTR}><path d="M2.5 6v4h2.5l3 2.5v-9l-3 2.5z"/><path d="M11 5.5a3.5 3.5 0 0 1 0 5"/></svg>`,
+    soundOff: `<svg ${SVG_ATTR}><path d="M2.5 6v4h2.5l3 2.5v-9l-3 2.5z"/><path d="M11 6l3 4M14 6l-3 4"/></svg>`,
+    expand: `<svg ${SVG_ATTR}><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/></svg>`,
+    compress: `<svg ${SVG_ATTR}><path d="M6 2v4H2M14 6h-4V2M10 14v-4h4M2 10h4v4"/></svg>`,
+    eye: `<svg ${SVG_ATTR}><path d="M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8s-2.5 4.5-6.5 4.5S1.5 8 1.5 8z"/><circle cx="8" cy="8" r="1.8"/></svg>`,
+    eyeOff: `<svg ${SVG_ATTR}><path d="M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8s-2.5 4.5-6.5 4.5S1.5 8 1.5 8z"/><path d="M2.5 2.5l11 11"/></svg>`,
+  };
+
+  function renderIcons() {
+    stormBtn.innerHTML = ICONS.bolt;
+    audioBtn.innerHTML = audioOn ? ICONS.soundOn : ICONS.soundOff;
+    audioBtn.setAttribute('aria-label', audioOn ? 'Mute sound' : 'Enable sound');
+    fsBtn.innerHTML = document.fullscreenElement ? ICONS.compress : ICONS.expand;
+    fsBtn.setAttribute('aria-label', document.fullscreenElement ? 'Exit fullscreen' : 'Fullscreen');
+    const hidden = hero.classList.contains('hidden');
+    heroBtn.innerHTML = hidden ? ICONS.eyeOff : ICONS.eye;
+    heroBtn.setAttribute('aria-label', hidden ? 'Show title' : 'Hide title');
+  }
+
+  // ---------- preferenze persistenti (localStorage) ----------
+
+  const SETTINGS_KEY = 'pioggia-settings';
+
+  function saveSettings() {
+    try {
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify({
+        intensity: slider.value,
+        padVolume: padSlider.value,
+        storm,
+        audio: audioOn,
+        heroHidden: hero.classList.contains('hidden'),
+      }));
+    } catch (e) { /* storage non disponibile */ }
+  }
+
+  function loadSettings() {
+    let s = null;
+    try { s = JSON.parse(localStorage.getItem(SETTINGS_KEY)); } catch (e) {}
+    if (!s) return;
+    if (s.intensity !== undefined) {
+      slider.value = s.intensity;
+      intensityMult = (slider.value / 100) * 1.5;
+    }
+    if (s.padVolume !== undefined) padSlider.value = s.padVolume;
+    if (s.storm !== undefined) {
+      storm = !!s.storm;
+      stormBtn.classList.toggle('active', storm);
+    }
+    if (s.audio !== undefined) {
+      audioOn = !!s.audio;
+      audioBtn.classList.toggle('active', audioOn);
+    }
+    if (s.heroHidden) {
+      hero.classList.add('hidden');
+      heroBtn.classList.remove('active');
+    }
+    updateRainLevel();
+    updatePadLevel();
+  }
+
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) last = performance.now();
+    if (!document.hidden) last = null; // il prossimo frame riparte con dt = 0
   });
 
   window.addEventListener('resize', resize);
@@ -765,6 +931,8 @@
   // ---------- avvio ----------
 
   resize();
+  loadSettings();
+  renderIcons();
   ensureCount(true);
   requestAnimationFrame(frame);
 

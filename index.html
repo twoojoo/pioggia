@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pioggia · esperienza animata</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
+<link rel="alternate icon" href="favicon.ico">
+<link rel="apple-touch-icon" href="favicon-180.png">
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    background: #04060d;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  #scene { position: fixed; inset: 0; z-index: 0; display: block; }
+
+  .vignette {
+    position: fixed; inset: 0; z-index: 1; pointer-events: none;
+    background: radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 12, 0.55) 100%);
+  }
+
+  .hero {
+    position: fixed; top: 16%; left: 0; right: 0; z-index: 2;
+    text-align: center; pointer-events: none; padding: 0 16px;
+  }
+  .hero h1 {
+    margin: 0 0 18px;
+    font-size: clamp(3rem, 11vw, 7.5rem);
+    font-weight: 800;
+    letter-spacing: 0.32em;
+    text-indent: 0.32em;
+    background: linear-gradient(120deg, #9db8ff, #e6f0ff, #8ab4ff, #cdd9ff);
+    background-size: 300% 100%;
+    -webkit-background-clip: text; background-clip: text;
+    color: transparent;
+    animation: shimmer 6s linear infinite, floaty 7s ease-in-out infinite;
+  }
+  .hero p {
+    margin: 0; opacity: 0;
+    color: #aeb9d9; text-transform: uppercase;
+    letter-spacing: 0.18em;
+    font-size: clamp(0.72rem, 2.5vw, 0.95rem);
+    animation: fadein 2s ease forwards 0.8s;
+  }
+  @keyframes shimmer { to { background-position: 300% 0; } }
+  @keyframes floaty { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+  @keyframes fadein { to { opacity: 0.85; } }
+
+  .panel {
+    position: fixed; left: 50%; bottom: 22px; z-index: 3;
+    transform: translateX(-50%) translateY(12px);
+    opacity: 0; pointer-events: none;
+    transition: opacity 0.35s ease, transform 0.35s ease;
+    display: flex; gap: 14px; align-items: center; flex-wrap: wrap;
+    padding: 12px 18px; border-radius: 16px;
+    background: rgba(13, 20, 40, 0.55);
+    border: 1px solid rgba(150, 180, 255, 0.18);
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    color: #c7d3f5; font-size: 13px; font-weight: 500;
+    letter-spacing: 0.06em;
+    box-shadow: 0 8px 32px rgba(0, 0, 20, 0.45);
+  }
+  .panel.visible {
+    opacity: 1; pointer-events: auto;
+    transform: translateX(-50%) translateY(0);
+  }
+  .panel .ctl { display: flex; align-items: center; gap: 8px; }
+  .panel input[type="range"] { accent-color: #8ab4ff; width: 110px; cursor: pointer; }
+  .panel button.ctl {
+    background: rgba(140, 170, 255, 0.08); color: #c7d3f5;
+    border: 1px solid rgba(150, 180, 255, 0.25);
+    padding: 7px 12px; border-radius: 10px; cursor: pointer;
+    font: inherit; letter-spacing: inherit;
+    transition: background 0.25s, transform 0.15s;
+  }
+  .panel button.ctl:hover { background: rgba(140, 170, 255, 0.2); }
+  .panel button.ctl:active { transform: scale(0.95); }
+  .panel button.ctl.active {
+    background: rgba(140, 170, 255, 0.35);
+    border-color: rgba(180, 205, 255, 0.6);
+  }
+
+  @media (max-width: 640px) {
+    .hero { top: 12%; }
+    .panel { bottom: 14px; justify-content: center; max-width: 92vw; }
+  }
+</style>
+</head>
+<body>
+<script>
+  // Diagnostica visibile: cattura errori JS e mostra lo stato dell'animazione
+  window.__frames = 0;
+  window.__showDiag = function (msg, isError) {
+    var d = document.getElementById('diag');
+    if (!d) {
+      d = document.createElement('div');
+      d.id = 'diag';
+      d.style.cssText = 'position:fixed;top:10px;right:10px;z-index:99;padding:8px 12px;border-radius:8px;font:12px/1.5 monospace;background:rgba(10,10,20,0.85);color:#9f9;max-width:70vw;white-space:pre-wrap;border:1px solid rgba(150,180,255,0.3)';
+      document.body.appendChild(d);
+    }
+    d.style.display = 'block';
+    d.style.color = isError ? '#ff8080' : '#9f9';
+    d.textContent = msg;
+  };
+  window.addEventListener('error', function (e) {
+    window.__showDiag('ERRORE JS: ' + e.message + '\n' + (e.filename || '') + ':' + (e.lineno || ''), true);
+  });
+  window.addEventListener('unhandledrejection', function (e) {
+    window.__showDiag('ERRORE: ' + (e.reason && e.reason.message ? e.reason.message : e.reason), true);
+  });
+</script>
+<canvas id="scene"></canvas>
+<div class="vignette"></div>
+
+<header class="hero">
+  <h1>PIOGGIA</h1>
+  <p>muovi per il vento · clicca in alto per un fulmine · in basso per lo schizzo</p>
+</header>
+
+<div class="panel">
+  <label class="ctl">Intensità
+    <input id="intensity" type="range" min="0" max="100" value="60">
+  </label>
+  <button id="stormBtn" class="ctl active">⛈ Tempesta</button>
+  <button id="audioBtn" class="ctl active">🔊 Audio</button>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  const canvas = document.getElementById('scene');
+  const ctx = canvas.getContext('2d');
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+  let W = 0, H = 0, dpr = 1;
+  let bgGrad = null, moonGrad = null;
+
+  // Spritesoft per la nebbia
+  const blob = document.createElement('canvas');
+  blob.width = blob.height = 256;
+  {
+    const b = blob.getContext('2d');
+    const g = b.createRadialGradient(128, 128, 0, 128, 128, 128);
+    g.addColorStop(0, 'rgba(190, 210, 255, 0.5)');
+    g.addColorStop(1, 'rgba(190, 210, 255, 0)');
+    b.fillStyle = g;
+    b.fillRect(0, 0, 256, 256);
+  }
+
+  // Livelli di pioggia (parallasse per profondità)
+  const LAYERS = [
+    { weight: 0.34, speed: [420, 560],   len: [9, 15],   width: 1.0, alpha: 0.22, ground: [0.68, 0.80], drift: 0.35 },
+    { weight: 0.44, speed: [700, 900],   len: [15, 24],  width: 1.3, alpha: 0.40, ground: [0.80, 0.92], drift: 0.65 },
+    { weight: 0.22, speed: [1100, 1400], len: [24, 38],  width: 2.1, alpha: 0.65, ground: [0.90, 0.99], drift: 1.0  },
+  ];
+  const dropLayers = [[], [], []];
+  const ripples = [];
+  const particles = [];
+  const mists = [];
+
+  let baseCount = 600;
+  let intensityMult = 0.9;
+
+  const wind = { value: 0, target: 0 };
+  const baseWind = t => 70 * Math.sin(t * 0.00023) + 35 * Math.sin(t * 0.00071 + 2);
+
+  // Fulmini
+  let storm = true;
+  let nextBolt = performance.now() + rand(1200, 3000);
+  let flash = 0;
+  let boltPts = null;
+  let boltLife = 0;
+
+  // ---------- audio: pioggia continua + tuoni realistici ----------
+
+  let audioOn = true, audioCtx = null;
+  let master = null, convolver = null, rainGain = null;
+  let whiteBuf = null, brownBuf = null;
+
+  function noiseBuffer(seconds, brown) {
+    const len = Math.floor(audioCtx.sampleRate * seconds);
+    const buf = audioCtx.createBuffer(2, len, audioCtx.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = buf.getChannelData(ch);
+      let last = 0;
+      for (let i = 0; i < len; i++) {
+        const w = Math.random() * 2 - 1;
+        if (brown) { last = (last + 0.02 * w) / 1.02; d[i] = last * 3.5; }
+        else d[i] = w;
+      }
+    }
+    return buf;
+  }
+
+  function impulseResponse(seconds, decay) {
+    const len = Math.floor(audioCtx.sampleRate * seconds);
+    const buf = audioCtx.createBuffer(2, len, audioCtx.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = buf.getChannelData(ch);
+      for (let i = 0; i < len; i++) {
+        d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay);
+      }
+    }
+    return buf;
+  }
+
+  function ensureAudio() {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      audioCtx = new AC();
+
+      master = audioCtx.createGain();
+      master.gain.value = 0.9;
+      const comp = audioCtx.createDynamicsCompressor();
+      master.connect(comp); comp.connect(audioCtx.destination);
+
+      // riverbero sintetico per dare spazio ai tuoni
+      convolver = audioCtx.createConvolver();
+      convolver.buffer = impulseResponse(2.8, 2.5);
+      const wet = audioCtx.createGain();
+      wet.gain.value = 0.35;
+      convolver.connect(wet); wet.connect(master);
+
+      whiteBuf = noiseBuffer(5, false);
+      brownBuf = noiseBuffer(5, true);
+
+      // pioggia continua: strato "fruscio" + strato "rombo"
+      rainGain = audioCtx.createGain();
+      rainGain.gain.value = 0;
+      rainGain.connect(master);
+
+      const rainSrc = audioCtx.createBufferSource();
+      rainSrc.buffer = whiteBuf;
+      rainSrc.loop = true;
+
+      const hp = audioCtx.createBiquadFilter();
+      hp.type = 'highpass'; hp.frequency.value = 500;
+      const lp = audioCtx.createBiquadFilter();
+      lp.type = 'lowpass'; lp.frequency.value = 9000;
+      const hissGain = audioCtx.createGain();
+      hissGain.gain.value = 0.7;
+
+      const bodyLP = audioCtx.createBiquadFilter();
+      bodyLP.type = 'lowpass'; bodyLP.frequency.value = 380;
+      const bodyGain = audioCtx.createGain();
+      bodyGain.gain.value = 0.5;
+
+      rainSrc.connect(hp); hp.connect(lp); lp.connect(hissGain); hissGain.connect(rainGain);
+      rainSrc.connect(bodyLP); bodyLP.connect(bodyGain); bodyGain.connect(rainGain);
+      rainSrc.start();
+
+      // modulazione lenta per un fruscio naturale
+      const lfo = audioCtx.createOscillator();
+      lfo.frequency.value = 0.13;
+      const lfoGain = audioCtx.createGain();
+      lfoGain.gain.value = 0.02;
+      lfo.connect(lfoGain); lfoGain.connect(rainGain.gain);
+      lfo.start();
+    }
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    updateRainLevel();
+  }
+
+  function rainLevel() {
+    const v = Number(document.getElementById('intensity').value) / 100;
+    return 0.03 + 0.17 * v;
+  }
+
+  function updateRainLevel() {
+    if (!audioCtx || !rainGain) return;
+    rainGain.gain.setTargetAtTime(audioOn ? rainLevel() : 0, audioCtx.currentTime, 0.4);
+  }
+
+  // distance: 0 = fulmine vicinissimo, 1 = lontanissimo
+  function thunder(distance) {
+    if (!audioOn || !audioCtx) return;
+    const close = 1 - clamp(distance, 0, 1);
+    const t0 = audioCtx.currentTime + 0.05 + distance * 2.2; // il tuono arriva dopo il lampo
+
+    // scroscio iniziale (solo per fulmini vicini)
+    if (close > 0.35) {
+      const src = audioCtx.createBufferSource();
+      src.buffer = whiteBuf;
+      const bp = audioCtx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 1200 + Math.random() * 1500;
+      bp.Q.value = 0.6;
+      const g = audioCtx.createGain();
+      const dur = 0.15 + Math.random() * 0.25;
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(0.8 * close, t0 + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      src.connect(bp); bp.connect(g); g.connect(master);
+      const send = audioCtx.createGain(); send.gain.value = 0.3;
+      g.connect(send); send.connect(convolver);
+      src.start(t0, Math.random() * 3, dur + 0.1);
+    }
+
+    // rotolio: rumore marrone filtrato con più "scosse" di ampiezza
+    const src = audioCtx.createBufferSource();
+    src.buffer = brownBuf;
+    src.loop = true;
+    const lp = audioCtx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 120 + 500 * close;
+    const g = audioCtx.createGain();
+    const dur = 3 + Math.random() * 3 + distance * 2;
+    const peak = 0.22 + 0.45 * close;
+    const attackEnd = t0 + 0.1 + distance * 0.4;
+    const endT = t0 + dur;
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(peak, attackEnd);
+    const swells = 3 + Math.floor(Math.random() * 4);
+    const step = (endT - attackEnd - 0.3) / swells;
+    for (let i = 0; i < swells; i++) {
+      const ts = attackEnd + 0.15 + i * step;
+      g.gain.exponentialRampToValueAtTime(Math.max(0.0001, peak * (0.2 + Math.random() * 0.45)), ts);
+      g.gain.exponentialRampToValueAtTime(Math.max(0.0001, peak * 0.06), ts + step * 0.6);
+    }
+    g.gain.exponentialRampToValueAtTime(0.0001, endT);
+    src.connect(lp); lp.connect(g); g.connect(master);
+    const send = audioCtx.createGain(); send.gain.value = 0.45;
+    g.connect(send); send.connect(convolver);
+    src.start(t0); src.stop(endT + 0.1);
+  }
+
+  // ---------- gocce ----------
+
+  function makeDrop(layerIdx, initial) {
+    const L = LAYERS[layerIdx];
+    const len = rand(L.len[0], L.len[1]);
+    return {
+      layer: layerIdx,
+      x: rand(-80, W + 80),
+      y: initial ? rand(-H * 0.1, H) : -len - rand(0, H * 0.25),
+      len,
+      speed: rand(L.speed[0], L.speed[1]),
+      seed: rand(0, 100),
+      gy: H * rand(L.ground[0], L.ground[1]),
+    };
+  }
+
+  function resetDrop(d) {
+    const L = LAYERS[d.layer];
+    d.len = rand(L.len[0], L.len[1]);
+    d.speed = rand(L.speed[0], L.speed[1]);
+    d.y = -d.len - rand(0, H * 0.25);
+    d.x = rand(-80, W + 80);
+    d.seed = rand(0, 100);
+    d.gy = H * rand(L.ground[0], L.ground[1]);
+  }
+
+  function ensureCount(initial) {
+    const total = Math.round(baseCount * intensityMult);
+    const c0 = Math.round(total * LAYERS[0].weight);
+    const c1 = Math.round(total * LAYERS[1].weight);
+    const counts = [c0, c1, total - c0 - c1];
+    for (let i = 0; i < 3; i++) {
+      const arr = dropLayers[i];
+      while (arr.length < counts[i]) arr.push(makeDrop(i, initial));
+      while (arr.length > counts[i]) arr.pop();
+    }
+  }
+
+  // ---------- spruzzate, ondulazioni, particelle ----------
+
+  function splash(d, layerIdx, gy) {
+    if (ripples.length < 320) {
+      ripples.push({
+        x: d.x, y: gy, r: 1.5,
+        maxR: 10 + layerIdx * 9,
+        base: 0.45,
+        speed: 50 + layerIdx * 25,
+        flat: 0.3,
+      });
+    }
+    if (particles.length < 700) {
+      const n = 1 + layerIdx * 2;
+      for (let i = 0; i < n; i++) {
+        particles.push({
+          x: d.x, y: gy,
+          vx: rand(-50, 50) + wind.value * 0.15,
+          vy: rand(-170, -70) * (0.7 + layerIdx * 0.2),
+          life: 0.5, max: 0.5,
+          size: rand(0.8, 1.8),
+        });
+      }
+    }
+  }
+
+  function burst(x, y) {
+    ripples.push({ x, y, r: 4, maxR: 140, base: 0.8, speed: 220, flat: 0.3 });
+    if (ripples.length > 340) ripples.splice(0, ripples.length - 340);
+    for (let i = 0; i < 26; i++) {
+      const a = rand(0, Math.PI * 2), sp = rand(60, 320);
+      particles.push({
+        x, y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp - 120,
+        life: rand(0.4, 0.9), max: 0.9,
+        size: rand(1, 2.4),
+      });
+    }
+    if (particles.length > 750) particles.splice(0, particles.length - 750);
+    wind.target = clamp(wind.target + rand(-250, 250), -700, 700);
+    flash = Math.max(flash, 0.25);
+    thunder(rand(0, 0.25));
+  }
+
+  // ---------- fulmine ----------
+
+  function makeBolt(x0, y0, x1, y1, disc, iterations) {
+    let pts = [{ x: x0, y: y0 }, { x: x1, y: y1 }];
+    for (let it = 0; it < iterations; it++) {
+      const next = [pts[0]];
+      for (let j = 0; j < pts.length - 1; j++) {
+        const a = pts[j], b = pts[j + 1];
+        next.push(
+          { x: (a.x + b.x) / 2 + rand(-disc, disc), y: (a.y + b.y) / 2 + rand(-disc, disc) * 0.3 },
+          b
+        );
+      }
+      pts = next;
+      disc *= 0.55;
+    }
+    return pts;
+  }
+
+  function triggerBolt(atX, distance) {
+    const x0 = atX !== undefined ? atX : rand(W * 0.1, W * 0.9);
+    boltPts = makeBolt(x0, -20, x0 + rand(-120, 120), H * 0.9, 90, 5);
+    boltLife = 0.28;
+    flash = 1;
+    setTimeout(() => { flash = Math.max(flash, 0.65); }, 130);
+    setTimeout(() => { flash = Math.max(flash, 0.4); }, 260);
+    thunder(distance !== undefined ? distance : (Math.random() < 0.5 ? rand(0.05, 0.4) : rand(0.4, 0.95)));
+    nextBolt = performance.now() + (storm ? rand(1800, 4500) : rand(7000, 16000));
+  }
+
+  // ---------- resize ----------
+
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    canvas.style.width = W + 'px';
+    canvas.style.height = H + 'px';
+
+    bgGrad = ctx.createLinearGradient(0, 0, 0, H);
+    bgGrad.addColorStop(0, '#04060d');
+    bgGrad.addColorStop(0.55, '#0a1226');
+    bgGrad.addColorStop(0.8, '#101c38');
+    bgGrad.addColorStop(1, '#0a1428');
+
+    moonGrad = ctx.createRadialGradient(W * 0.78, H * 0.12, 0, W * 0.78, H * 0.12, Math.max(W, H) * 0.5);
+    moonGrad.addColorStop(0, 'rgba(140, 170, 255, 0.14)');
+    moonGrad.addColorStop(1, 'rgba(140, 170, 255, 0)');
+
+    baseCount = clamp(Math.round((W * H) / 2800), 220, 1100);
+
+    // ricalcola le quote di caduta al resize
+    for (let li = 0; li < 3; li++) {
+      for (const d of dropLayers[li]) {
+        d.gy = H * rand(LAYERS[li].ground[0], LAYERS[li].ground[1]);
+      }
+    }
+
+    mists.length = 0;
+    for (let i = 0; i < 6; i++) {
+      mists.push({
+        x: rand(0, W), y: rand(H * 0.3, H * 0.9),
+        r: rand(120, 260),
+        vx: rand(6, 20) * (Math.random() < 0.5 ? -1 : 1),
+        a: rand(0.04, 0.09),
+      });
+    }
+  }
+
+  // ---------- loop ----------
+
+  let last = performance.now();
+  let rafOk = true;
+
+  function frame(now) {
+    window.__frames++;
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    const t = now;
+
+    wind.target += (baseWind(t) - wind.target) * Math.min(1, dt * 0.7);
+    wind.value += (wind.target - wind.value) * Math.min(1, dt * 3);
+
+    ensureCount(false);
+
+    if (now > nextBolt) triggerBolt();
+    flash = Math.max(0, flash - dt * 2.2);
+    if (boltLife > 0) boltLife -= dt;
+
+    for (let li = 0; li < 3; li++) {
+      const L = LAYERS[li];
+      for (const d of dropLayers[li]) {
+        d.y += d.speed * dt;
+        d.x += (wind.value * L.drift + Math.sin(t * 0.001 + d.seed) * 12) * dt;
+        if (d.y >= d.gy) { splash(d, li, d.gy); resetDrop(d); }
+        if (d.x < -60) d.x = W + 60;
+        else if (d.x > W + 60) d.x = -60;
+      }
+    }
+
+    for (let i = ripples.length - 1; i >= 0; i--) {
+      const r = ripples[i];
+      r.r += r.speed * dt;
+      if (r.r >= r.maxR) ripples.splice(i, 1);
+    }
+
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.life -= dt;
+      if (p.life <= 0) { particles.splice(i, 1); continue; }
+      p.vy += 900 * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+    }
+
+    for (const m of mists) {
+      m.x += m.vx * dt;
+      if (m.x < -m.r) m.x = W + m.r;
+      else if (m.x > W + m.r) m.x = -m.r;
+    }
+
+    render();
+    if (rafOk) requestAnimationFrame(frame);
+  }
+
+  function render() {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = moonGrad;
+    ctx.fillRect(0, 0, W, H);
+
+    for (const m of mists) {
+      ctx.globalAlpha = m.a;
+      ctx.drawImage(blob, m.x - m.r, m.y - m.r, m.r * 2, m.r * 2);
+    }
+    ctx.globalAlpha = 1;
+
+    // pioggia a path unico per livello
+    for (let li = 0; li < 3; li++) {
+      const L = LAYERS[li];
+      const arr = dropLayers[li];
+      if (!arr.length) continue;
+      ctx.strokeStyle = 'rgba(175, 205, 255, ' + L.alpha + ')';
+      ctx.lineWidth = L.width;
+      ctx.beginPath();
+      for (const d of arr) {
+        ctx.moveTo(d.x, d.y);
+        ctx.lineTo(d.x - wind.value * L.drift * 0.03, d.y - d.len);
+      }
+      ctx.stroke();
+    }
+
+    // ondulazioni
+    ctx.lineWidth = 1;
+    for (const r of ripples) {
+      const a = (1 - r.r / r.maxR) * r.base;
+      if (a <= 0) continue;
+      ctx.strokeStyle = 'rgba(185, 215, 255, ' + a + ')';
+      ctx.beginPath();
+      ctx.ellipse(r.x, r.y, r.r, r.r * r.flat, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // particelle
+    for (const p of particles) {
+      const a = clamp(p.life / p.max, 0, 1) * 0.8;
+      ctx.fillStyle = 'rgba(200, 225, 255, ' + a + ')';
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // fulmine
+    if (boltLife > 0 && boltPts) {
+      const a = clamp(boltLife / 0.28, 0, 1);
+      ctx.beginPath();
+      ctx.moveTo(boltPts[0].x, boltPts[0].y);
+      for (let i = 1; i < boltPts.length; i++) ctx.lineTo(boltPts[i].x, boltPts[i].y);
+      ctx.save();
+      ctx.shadowColor = 'rgba(160, 190, 255, 0.9)';
+      ctx.shadowBlur = 26;
+      ctx.strokeStyle = 'rgba(205, 225, 255, ' + a + ')';
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+      ctx.restore();
+      ctx.strokeStyle = 'rgba(255, 255, 255, ' + a + ')';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+
+    // flash di luce
+    if (flash > 0) {
+      ctx.fillStyle = 'rgba(190, 215, 255, ' + (flash * 0.22) + ')';
+      ctx.fillRect(0, 0, W, H);
+    }
+  }
+
+  // ---------- input ----------
+
+  // Dock con auto-hide: compare solo toccando il bordo inferiore dello schermo
+  const panel = document.querySelector('.panel');
+  let panelTimer = null;
+  function showPanel() {
+    panel.classList.add('visible');
+    clearTimeout(panelTimer);
+    panelTimer = setTimeout(() => panel.classList.remove('visible'), 3000);
+  }
+  function hidePanel() {
+    clearTimeout(panelTimer);
+    panel.classList.remove('visible');
+  }
+
+  let lastPX = null;
+  window.addEventListener('pointermove', e => {
+    if (e.clientY >= H - 6) showPanel();      // solo toccando il bordo inferiore
+    else if (e.clientY < H - 40) hidePanel(); // si nasconde muovendosi via dal bordo
+    if (e.target instanceof Element && e.target.closest('.panel')) return;
+    if (lastPX !== null) {
+      const dx = e.clientX - lastPX;
+      wind.target = clamp(wind.target + dx * 5, -700, 700);
+    }
+    lastPX = e.clientX;
+  });
+
+  window.addEventListener('pointerdown', e => {
+    if (audioOn) ensureAudio(); // sblocca l'audio nel gesture utente
+    if (e.target instanceof Element && e.target.closest('.panel')) return;
+    if (e.clientY > H * 0.75) burst(e.clientX, e.clientY);
+    else triggerBolt(e.clientX, rand(0, 0.2)); // fulmine proche nel punto cliccato
+  });
+
+  const slider = document.getElementById('intensity');
+  slider.addEventListener('input', () => {
+    intensityMult = (slider.value / 100) * 1.5;
+    updateRainLevel();
+  });
+
+  const stormBtn = document.getElementById('stormBtn');
+  stormBtn.addEventListener('click', () => {
+    storm = !storm;
+    stormBtn.classList.toggle('active', storm);
+    if (storm) nextBolt = Math.min(nextBolt, performance.now() + rand(400, 1200));
+  });
+
+  const audioBtn = document.getElementById('audioBtn');
+  audioBtn.addEventListener('click', () => {
+    audioOn = !audioOn;
+    audioBtn.classList.toggle('active', audioOn);
+    audioBtn.textContent = audioOn ? '🔊 Audio' : '🔇 Audio';
+    if (audioOn) {
+      ensureAudio();
+    } else if (audioCtx) {
+      audioCtx.suspend();
+    }
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) last = performance.now();
+  });
+
+  window.addEventListener('resize', resize);
+
+  // ---------- avvio ----------
+
+  resize();
+  ensureCount(true);
+  requestAnimationFrame(frame);
+
+  // Audio: prova l'avvio automatico all'apertura; se il browser lo blocca,
+  // si sblocca al primo contatto di qualsiasi tipo (click, tasto, touch)
+  if (audioOn) {
+    ensureAudio();
+    const unlock = () => {
+      ensureAudio();
+      if (audioCtx && audioCtx.state === 'running') {
+        window.removeEventListener('pointerdown', unlock);
+        window.removeEventListener('keydown', unlock);
+        window.removeEventListener('touchstart', unlock);
+      }
+    };
+    window.addEventListener('pointerdown', unlock);
+    window.addEventListener('keydown', unlock);
+    window.addEventListener('touchstart', unlock);
+  }
+
+  // Watchdog: se dopo 2s nessun frame e partito, passo a setInterval
+  setTimeout(() => {
+    if (window.__frames === 0) {
+      rafOk = false;
+      window.__showDiag('⚠ requestAnimationFrame non parte, attivo fallback a intervallo');
+      setInterval(() => frame(performance.now()), 33);
+    }
+  }, 2000);
+})();
+</script>
+</body>
+</html>

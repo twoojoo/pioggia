@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="it">
+<html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Pioggia · esperienza animata</title>
+<title>Pioggia · animated experience</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
 <link rel="alternate icon" href="favicon.ico">
@@ -105,26 +105,27 @@
     d.textContent = msg;
   };
   window.addEventListener('error', function (e) {
-    window.__showDiag('ERRORE JS: ' + e.message + '\n' + (e.filename || '') + ':' + (e.lineno || ''), true);
+    window.__showDiag('JS ERROR: ' + e.message + '\n' + (e.filename || '') + ':' + (e.lineno || ''), true);
   });
   window.addEventListener('unhandledrejection', function (e) {
-    window.__showDiag('ERRORE: ' + (e.reason && e.reason.message ? e.reason.message : e.reason), true);
+    window.__showDiag('ERROR: ' + (e.reason && e.reason.message ? e.reason.message : e.reason), true);
   });
 </script>
 <canvas id="scene"></canvas>
 <div class="vignette"></div>
 
 <header class="hero">
-  <h1>PIOGGIA</h1>
+  <h1 lang="it">PIOGGIA</h1>
   <p lang="en">move for the wind · click high for lightning · click low for a splash</p>
 </header>
 
 <div class="panel">
-  <label class="ctl">Intensità
+  <label class="ctl">Intensity
     <input id="intensity" type="range" min="0" max="100" value="60">
   </label>
-  <button id="stormBtn" class="ctl active">⛈ Tempesta</button>
-  <button id="audioBtn" class="ctl active">🔊 Audio</button>
+  <button id="stormBtn" class="ctl active">⛈ Storm</button>
+  <button id="audioBtn" class="ctl active">🔊 Sound</button>
+  <button id="fsBtn" class="ctl">⛶ Fullscreen</button>
 </div>
 
 <script>
@@ -181,6 +182,15 @@
   let master = null, convolver = null, rainGain = null;
   let whiteBuf = null, brownBuf = null;
   let lastThunderAt = -Infinity;
+  let padFilter = null, padGain = null, padTimer = null, padChordIdx = 0;
+
+  // Pad atmosferico: progressione lenta di accorde morbidi
+  const PAD_CHORDS = [
+    [220.00, 261.63, 329.63, 493.88], // Am9
+    [174.61, 220.00, 261.63, 329.63], // Fmaj7
+    [130.81, 196.00, 261.63, 329.63], // C
+    [196.00, 246.94, 293.66, 392.00], // G
+  ];
 
   function noiseBuffer(seconds, brown) {
     const len = Math.floor(audioCtx.sampleRate * seconds);
@@ -262,9 +272,42 @@
       lfoGain.gain.value = 0.02;
       lfo.connect(lfoGain); lfoGain.connect(rainGain.gain);
       lfo.start();
+
+      // pad atmosferico: filtro morbido + un filo di riverbero
+      padFilter = audioCtx.createBiquadFilter();
+      padFilter.type = 'lowpass';
+      padFilter.frequency.value = 900;
+      padGain = audioCtx.createGain();
+      padGain.gain.value = 0.6;
+      padFilter.connect(padGain); padGain.connect(master);
+      const padSend = audioCtx.createGain(); padSend.gain.value = 0.25;
+      padGain.connect(padSend); padSend.connect(convolver);
     }
     if (audioCtx.state === 'suspended') audioCtx.resume();
     updateRainLevel();
+    if (!padTimer) padChord();
+  }
+
+  function padNote(freq, t0, dur) {
+    const osc = audioCtx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.value = freq;
+    const g = audioCtx.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(0.04, t0 + dur * 0.35); // attacco lentissimo
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);      // rilascio lentissimo
+    osc.connect(g); g.connect(padFilter);
+    osc.start(t0); osc.stop(t0 + dur + 0.1);
+  }
+
+  function padChord() {
+    if (!audioOn || !audioCtx || audioCtx.state !== 'running') { padTimer = null; return; }
+    const t0 = audioCtx.currentTime + 0.1;
+    const dur = 18;
+    const chord = PAD_CHORDS[padChordIdx % PAD_CHORDS.length];
+    padChordIdx++;
+    for (const f of chord) padNote(f, t0, dur);
+    padTimer = setTimeout(padChord, (dur - 6) * 1000); // accorde successivi con overlap
   }
 
   function rainLevel() {
@@ -620,24 +663,45 @@
 
   // ---------- input ----------
 
-  // Dock con auto-hide: compare solo toccando il bordo inferiore dello schermo
+  // Dock con auto-hide: compare solo toccando il bordo inferiore dello schermo.
+  // Si nasconde dopo 5s; hoverando i controlli il timer si azzera finche non si esce.
   const panel = document.querySelector('.panel');
+  const HIDE_DELAY = 5000;
   let panelTimer = null;
-  function showPanel() {
-    panel.classList.add('visible');
-    clearTimeout(panelTimer);
-    panelTimer = setTimeout(() => panel.classList.remove('visible'), 3000);
-  }
+  let panelHover = false;
+
   function hidePanel() {
-    clearTimeout(panelTimer);
+    panelTimer = null;
     panel.classList.remove('visible');
   }
+  function scheduleHide(delay) {
+    clearTimeout(panelTimer);
+    panelTimer = setTimeout(() => { if (!panelHover) hidePanel(); }, delay);
+  }
+  function showPanel() {
+    panel.classList.add('visible');
+    scheduleHide(HIDE_DELAY);
+  }
+
+  panel.addEventListener('pointerenter', () => {
+    panelHover = true;
+    clearTimeout(panelTimer); // resta visibile finche hover
+  });
+  panel.addEventListener('pointerleave', () => {
+    panelHover = false;
+    scheduleHide(HIDE_DELAY); // all'uscita riparte il conteggio
+  });
 
   let lastPX = null;
   window.addEventListener('pointermove', e => {
-    if (e.clientY >= H - 6) showPanel();      // solo toccando il bordo inferiore
-    else if (e.clientY < H - 40) hidePanel(); // si nasconde muovendosi via dal bordo
-    if (e.target instanceof Element && e.target.closest('.panel')) return;
+    if (e.target instanceof Element && e.target.closest('.panel')) {
+      showPanel(); // hover: azzera il timer
+      return;
+    }
+    if (e.clientY >= H - 6) showPanel(); // solo toccando il bordo inferiore
+    else if (e.clientY < H - 40 && !panelTimer && panel.classList.contains('visible')) {
+      scheduleHide(HIDE_DELAY); // via dal bordo: programa il hide una sola volta
+    }
     if (lastPX !== null) {
       const dx = e.clientX - lastPX;
       wind.target = clamp(wind.target + dx * 5, -700, 700);
@@ -669,12 +733,27 @@
   audioBtn.addEventListener('click', () => {
     audioOn = !audioOn;
     audioBtn.classList.toggle('active', audioOn);
-    audioBtn.textContent = audioOn ? '🔊 Audio' : '🔇 Audio';
+    audioBtn.textContent = audioOn ? '🔊 Sound' : '🔇 Sound';
     if (audioOn) {
       ensureAudio();
     } else if (audioCtx) {
       audioCtx.suspend();
     }
+  });
+
+  const fsBtn = document.getElementById('fsBtn');
+  fsBtn.addEventListener('click', () => {
+    if (!document.documentElement.requestFullscreen) return;
+    if (document.fullscreenElement) {
+      document.exitFullscreen();
+    } else {
+      document.documentElement.requestFullscreen().catch(() => {});
+    }
+  });
+  document.addEventListener('fullscreenchange', () => {
+    const fs = !!document.fullscreenElement;
+    fsBtn.classList.toggle('active', fs);
+    fsBtn.textContent = fs ? '⛶ Exit' : '⛶ Fullscreen';
   });
 
   document.addEventListener('visibilitychange', () => {
@@ -710,7 +789,7 @@
   setTimeout(() => {
     if (window.__frames === 0) {
       rafOk = false;
-      window.__showDiag('⚠ requestAnimationFrame non parte, attivo fallback a intervallo');
+      window.__showDiag('⚠ requestAnimationFrame not running, switching to interval fallback');
       setInterval(() => frame(performance.now()), 33);
     }
   }, 2000);

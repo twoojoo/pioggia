@@ -344,6 +344,7 @@
   let splashBuf = null, splashLoadPromise = null;
   let lastThunderAt = -Infinity;
   let padFilter = null, padGain = null, padTimer = null, padChordIdx = 0;
+  const PAD_MAX_GAIN = 1.8;
 
   // Pad atmosferico: progressione lenta di accorde morbidi
   const PAD_CHORDS = [
@@ -460,7 +461,7 @@
       padFilter.type = 'lowpass';
       padFilter.frequency.value = 900;
       padGain = audioCtx.createGain();
-      padGain.gain.value = 0.6;
+      padGain.gain.value = 0.6 * PAD_MAX_GAIN;
       padFilter.connect(padGain); padGain.connect(master);
       const padSend = audioCtx.createGain(); padSend.gain.value = 0.25;
       padGain.connect(padSend); padSend.connect(convolver);
@@ -509,7 +510,7 @@
   function updatePadLevel() {
     if (!audioCtx || !padGain) return;
     const v = Number(document.getElementById('padVolume').value) / 100;
-    padGain.gain.setTargetAtTime(v, audioCtx.currentTime, 0.4);
+    padGain.gain.setTargetAtTime(v * PAD_MAX_GAIN, audioCtx.currentTime, 0.4);
   }
 
   // distance: 0 = fulmine vicinissimo, 1 = lontanissimo

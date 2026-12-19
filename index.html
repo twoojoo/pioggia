@@ -17,6 +17,7 @@
   }
   @media (pointer: fine) {
     html, body { cursor: none; } /* cursore custom disegnato sulla canvas */
+    html.cursor-idle, html.cursor-idle * { cursor: none !important; }
   }
   .panel { cursor: auto; }
   #scene { position: fixed; inset: 0; z-index: 0; display: block; }
@@ -236,7 +237,16 @@
   let intensityMult = 0.9;
 
   const wind = { value: 0, target: 0 };
-  const mouse = { x: 0, y: 0, tx: 0, ty: 0, active: false, pulse: 0, init: false };
+  const mouse = { x: 0, y: 0, tx: 0, ty: 0, active: false, pulse: 0, init: false, idle: false, lastMove: null };
+  const CURSOR_IDLE_DELAY = 2500;
+
+  function setCursorIdle(idle) {
+    if (mouse.idle === idle) return;
+    mouse.idle = idle;
+    if (document.documentElement && document.documentElement.classList) {
+      document.documentElement.classList.toggle('cursor-idle', idle);
+    }
+  }
 
   // ---------- easter egg ----------
   const clickTimes = [];
@@ -721,6 +731,14 @@
     last = now;
     const t = now;
 
+    // In fullscreen il cursore custom e quello nativo si nascondono dopo l'inattivita.
+    if (document.fullscreenElement) {
+      if (mouse.lastMove === null) mouse.lastMove = now;
+      setCursorIdle(now - mouse.lastMove >= CURSOR_IDLE_DELAY);
+    } else {
+      setCursorIdle(false);
+    }
+
     wind.target += (baseWind(t) - wind.target) * Math.min(1, dt * 0.7);
     wind.value += (wind.target - wind.value) * Math.min(1, dt * 0.8); // risposta pigra e inerziale
 
@@ -848,7 +866,7 @@
     }
 
     // cursore custom: punto + alone, con onda che si espande al click
-    if (mouse.active) {
+    if (mouse.active && !mouse.idle) {
       ctx.beginPath();
       ctx.arc(mouse.x, mouse.y, 3, 0, Math.PI * 2);
       ctx.fillStyle = 'rgba(139, 163, 194, 0.9)';
@@ -906,6 +924,8 @@
       if (!mouse.init) { mouse.x = e.clientX; mouse.y = e.clientY; mouse.init = true; }
       mouse.tx = e.clientX; mouse.ty = e.clientY;
       mouse.active = !overPanel;
+      mouse.lastMove = performance.now();
+      setCursorIdle(false);
     }
     if (overPanel) {
       showPanel(); // hover: azzera il timer
@@ -923,6 +943,10 @@
   });
 
   window.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse') {
+      mouse.lastMove = performance.now();
+      setCursorIdle(false);
+    }
     if (audioOn) ensureAudio(); // sblocca l'audio nel gesture utente
     if (e.target instanceof Element && e.target.closest('.panel')) return;
     const clickNow = performance.now();
@@ -960,7 +984,10 @@
     }
   });
 
-  document.addEventListener('pointerleave', () => { mouse.active = false; });
+  document.addEventListener('pointerleave', () => {
+    mouse.active = false;
+    setCursorIdle(false);
+  });
 
   const slider = document.getElementById('intensity');
   slider.addEventListener('input', () => {
@@ -1007,6 +1034,8 @@
   });
   document.addEventListener('fullscreenchange', () => {
     const fs = !!document.fullscreenElement;
+    mouse.lastMove = performance.now();
+    setCursorIdle(false);
     fsBtn.classList.toggle('active', fs);
     renderIcons();
   });

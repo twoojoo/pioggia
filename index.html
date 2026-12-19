@@ -794,7 +794,7 @@
     const a = clamp(boltLife / 0.28, 0, 1);
     const first = boltPts[0];
     const last = boltPts[boltPts.length - 1];
-    const fadeStart = 0.76;
+    const fadeStart = 0.62;
     const baseWidth = boltWide ? 1.6 : 1;
     const glowWidth = boltWide ? 3.5 : 2.2;
     const fadeIndex = Math.min(
@@ -845,8 +845,8 @@
     ctx.restore();
 
     // Una nebbia soffusa integra l'estremita con l'ambiente.
-    const mistR = boltWide ? 90 : 55;
-    ctx.globalAlpha = a * (boltWide ? 0.22 : 0.16);
+    const mistR = boltWide ? 120 : 75;
+    ctx.globalAlpha = a * (boltWide ? 0.34 : 0.26);
     ctx.drawImage(blob, last.x - mistR, last.y - mistR, mistR * 2, mistR * 2);
     ctx.globalAlpha = 1;
   }

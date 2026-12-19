@@ -321,6 +321,7 @@
   let master = null, convolver = null, rainGain = null;
   let whiteBuf = null, brownBuf = null;
   let splashBuf = null, splashLoadPromise = null;
+  let thunderBuf = null, thunderLoadPromise = null;
   let lastThunderAt = -Infinity;
   let padFilter = null, padGain = null, padTimer = null, padChordIdx = 0;
   let letterGain = null;
@@ -380,6 +381,27 @@
         return null;
       });
     return splashLoadPromise;
+  }
+
+  function loadThunderBuffer() {
+    if (thunderBuf) return Promise.resolve(thunderBuf);
+    if (thunderLoadPromise) return thunderLoadPromise;
+    if (!audioCtx || typeof fetch !== 'function') return Promise.resolve(null);
+    thunderLoadPromise = fetch('thunder-clap.wav')
+      .then(response => {
+        if (!response.ok) throw new Error('Audio fulmine non disponibile');
+        return response.arrayBuffer();
+      })
+      .then(data => audioCtx.decodeAudioData(data))
+      .then(buffer => {
+        thunderBuf = buffer;
+        return buffer;
+      })
+      .catch(() => {
+        thunderLoadPromise = null;
+        return null;
+      });
+    return thunderLoadPromise;
   }
 
   function ensureAudio() {
@@ -455,6 +477,7 @@
     }
     if (audioCtx.state === 'suspended') audioCtx.resume();
     loadSplashBuffer();
+    loadThunderBuffer();
     updateRainLevel();
     updatePadLevel();
     if (!padTimer) padChord();
@@ -510,8 +533,19 @@
     const close = 1 - clamp(distance, 0, 1);
     const t0 = audioCtx.currentTime + 0.05 + distance * 2.2; // il tuono arriva dopo il lampo
 
-    // Scroscio iniziale: transient irregolari su più strati, meno sintetici.
+    // Scroscio iniziale registrato (CC0, BigSoundBank Thunder #2).
     if (close > 0.35) {
+      if (thunderBuf) {
+        const src = audioCtx.createBufferSource();
+        src.buffer = thunderBuf;
+        const g = audioCtx.createGain();
+        g.gain.value = 0.72 * close;
+        src.connect(g); g.connect(master);
+        const send = audioCtx.createGain(); send.gain.value = 0.22;
+        g.connect(send); send.connect(convolver);
+        src.start(t0, 1.05, 1.6);
+      } else {
+      // Fallback sintetico se il sample non e ancora pronto.
       const layers = [
         { buffer: whiteBuf, type: 'highpass', frequency: 1700, q: 0.45, gain: 0.26, duration: 0.075, delay: 0 },
         { buffer: brownBuf, type: 'bandpass', frequency: 750, q: 0.65, gain: 0.30, duration: 0.22, delay: 0.012 },
@@ -543,6 +577,7 @@
         g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
         src.connect(filter); filter.connect(g); g.connect(master); g.connect(send);
         src.start(start, Math.random() * 3, dur + 0.05);
+      }
       }
     }
 

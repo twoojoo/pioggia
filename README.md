@@ -1,1 +1,1 @@
-[Website](https://twoojoo.github.io/pioggia/)
+[Pioggia](https://twoojoo.github.io/pioggia/)

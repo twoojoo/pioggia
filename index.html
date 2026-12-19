@@ -790,32 +790,6 @@
     if (rafOk) requestAnimationFrame(frame);
   }
 
-  function drawBolt() {
-    const a = clamp(boltLife / 0.28, 0, 1);
-    const last = boltPts[boltPts.length - 1];
-
-    // Fulmine originale: alone e nucleo mantengono il loro aspetto.
-    ctx.beginPath();
-    ctx.moveTo(boltPts[0].x, boltPts[0].y);
-    for (let i = 1; i < boltPts.length; i++) ctx.lineTo(boltPts[i].x, boltPts[i].y);
-    ctx.save();
-    ctx.shadowColor = 'rgba(160, 190, 255, 0.9)';
-    ctx.shadowBlur = 26;
-    ctx.strokeStyle = 'rgba(205, 225, 255, ' + a + ')';
-    ctx.lineWidth = boltWide ? 3.5 : 2.2;
-    ctx.stroke();
-    ctx.restore();
-    ctx.strokeStyle = 'rgba(255, 255, 255, ' + a + ')';
-    ctx.lineWidth = boltWide ? 1.6 : 1;
-    ctx.stroke();
-
-    // Manteniamo solo la nebbia soffusa all'estremita.
-    const mistR = boltWide ? 120 : 75;
-    ctx.globalAlpha = a * (boltWide ? 0.34 : 0.26);
-    ctx.drawImage(blob, last.x - mistR, last.y - mistR, mistR * 2, mistR * 2);
-    ctx.globalAlpha = 1;
-  }
-
   function render() {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
@@ -868,7 +842,22 @@
     }
 
     // fulmine
-    if (boltLife > 0 && boltPts) drawBolt();
+    if (boltLife > 0 && boltPts) {
+      const a = clamp(boltLife / 0.28, 0, 1);
+      ctx.beginPath();
+      ctx.moveTo(boltPts[0].x, boltPts[0].y);
+      for (let i = 1; i < boltPts.length; i++) ctx.lineTo(boltPts[i].x, boltPts[i].y);
+      ctx.save();
+      ctx.shadowColor = 'rgba(160, 190, 255, 0.9)';
+      ctx.shadowBlur = 26;
+      ctx.strokeStyle = 'rgba(205, 225, 255, ' + a + ')';
+      ctx.lineWidth = boltWide ? 3.5 : 2.2;
+      ctx.stroke();
+      ctx.restore();
+      ctx.strokeStyle = 'rgba(255, 255, 255, ' + a + ')';
+      ctx.lineWidth = boltWide ? 1.6 : 1;
+      ctx.stroke();
+    }
 
     // flash di luce
     if (flash > 0) {

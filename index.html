@@ -510,23 +510,40 @@
     const close = 1 - clamp(distance, 0, 1);
     const t0 = audioCtx.currentTime + 0.05 + distance * 2.2; // il tuono arriva dopo il lampo
 
-    // scroscio iniziale (solo per fulmini vicini)
+    // Scroscio iniziale: transient irregolari su più strati, meno sintetici.
     if (close > 0.35) {
-      const src = audioCtx.createBufferSource();
-      src.buffer = whiteBuf;
-      const bp = audioCtx.createBiquadFilter();
-      bp.type = 'bandpass';
-      bp.frequency.value = 1200 + Math.random() * 1500;
-      bp.Q.value = 0.6;
-      const g = audioCtx.createGain();
-      const dur = 0.15 + Math.random() * 0.25;
-      g.gain.setValueAtTime(0.0001, t0);
-      g.gain.exponentialRampToValueAtTime(0.8 * close, t0 + 0.012);
-      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-      src.connect(bp); bp.connect(g); g.connect(master);
-      const send = audioCtx.createGain(); send.gain.value = 0.3;
-      g.connect(send); send.connect(convolver);
-      src.start(t0, Math.random() * 3, dur + 0.1);
+      const layers = [
+        { buffer: whiteBuf, type: 'highpass', frequency: 1700, q: 0.45, gain: 0.26, duration: 0.075, delay: 0 },
+        { buffer: brownBuf, type: 'bandpass', frequency: 750, q: 0.65, gain: 0.30, duration: 0.22, delay: 0.012 },
+        { buffer: whiteBuf, type: 'bandpass', frequency: 3100, q: 0.9, gain: 0.10, duration: 0.12, delay: 0.027 }
+      ];
+      const send = audioCtx.createGain();
+      send.gain.value = 0.24;
+      send.connect(convolver);
+      for (const layer of layers) {
+        const src = audioCtx.createBufferSource();
+        src.buffer = layer.buffer;
+        const filter = audioCtx.createBiquadFilter();
+        filter.type = layer.type;
+        filter.frequency.value = layer.frequency * rand(0.88, 1.12);
+        filter.Q.value = layer.q;
+        const g = audioCtx.createGain();
+        const start = t0 + layer.delay;
+        const dur = layer.duration * rand(0.8, 1.2);
+        const peak = layer.gain * close;
+        g.gain.setValueAtTime(0.0001, start);
+        g.gain.exponentialRampToValueAtTime(peak, start + 0.004);
+        const crackles = 3 + Math.floor(Math.random() * 3);
+        const step = (dur - 0.02) / crackles;
+        for (let i = 0; i < crackles; i++) {
+          const ts = start + 0.012 + i * step;
+          g.gain.exponentialRampToValueAtTime(Math.max(0.0001, peak * rand(0.35, 0.9)), ts);
+          g.gain.exponentialRampToValueAtTime(Math.max(0.0001, peak * rand(0.04, 0.16)), ts + step * 0.55);
+        }
+        g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+        src.connect(filter); filter.connect(g); g.connect(master); g.connect(send);
+        src.start(start, Math.random() * 3, dur + 0.05);
+      }
     }
 
     // rotolio: rumore marrone filtrato con più "scosse" di ampiezza

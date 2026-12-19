@@ -52,6 +52,24 @@
     font-size: clamp(0.72rem, 2.5vw, 0.95rem);
     animation: fadein 2s ease forwards 0.8s;
   }
+  .title-sun {
+    position: fixed; z-index: 4; width: 120px; height: 120px;
+    transform: translate(-50%, -50%) scale(.55);
+    border-radius: 50%; opacity: 0; pointer-events: none;
+    background: radial-gradient(circle,
+      rgba(238, 246, 255, 0.30) 0%,
+      rgba(184, 215, 255, 0.14) 32%,
+      rgba(140, 180, 255, 0.05) 55%,
+      transparent 72%);
+    filter: blur(1px);
+  }
+  .title-sun.visible { animation: titleSun 2.4s ease-out forwards; }
+  @keyframes titleSun {
+    0% { opacity: 0; transform: translate(-50%, -50%) scale(.45); }
+    18% { opacity: 1; transform: translate(-50%, -50%) scale(.85); }
+    55% { opacity: .85; transform: translate(-50%, -50%) scale(1); }
+    100% { opacity: 0; transform: translate(-50%, -50%) scale(1.25); }
+  }
   @keyframes shimmer { to { background-position: 300% 0; } }
   @keyframes fadein { to { opacity: 0.85; } }
 
@@ -169,6 +187,7 @@
   <h1 lang="it">PIOGGIA</h1>
   <p lang="en">A Relaxing Experience</p>
 </header>
+<div id="title-sun" class="title-sun" aria-hidden="true"></div>
 
 <div id="oblique" class="oblique" role="status" aria-live="polite" aria-atomic="true" aria-hidden="true">
   <span class="oblique-label">Oblique Strategies · Brian Eno</span>
@@ -250,6 +269,9 @@
 
   // ---------- easter egg ----------
   const clickTimes = [];
+  const titleSunEl = document.getElementById('title-sun');
+  let titleSunTimer = null;
+  let titleCalmUntil = 0;
 
   // ---------- Oblique Strategies: una frase casuale ogni 5 minuti ----------
   const OBLIQUE_STRATEGIES = [
@@ -749,6 +771,7 @@
     }
     mouse.pulse = Math.max(0, mouse.pulse - dt * 2.5);
     ensureCount(false);
+    const rainFactor = now < titleCalmUntil ? 0.25 : 1;
 
     if (now > nextBolt) triggerBolt();
     flash = Math.max(0, flash - dt * 2.2);
@@ -757,8 +780,8 @@
     for (let li = 0; li < 3; li++) {
       const L = LAYERS[li];
       for (const d of dropLayers[li]) {
-        d.y += d.speed * dt;
-        d.x += (wind.value * L.drift + Math.sin(t * 0.001 + d.seed) * 12) * dt;
+        d.y += d.speed * dt * rainFactor;
+        d.x += (wind.value * L.drift + Math.sin(t * 0.001 + d.seed) * 12) * dt * rainFactor;
         if (d.y >= d.gy) { splash(d, li, d.gy); resetDrop(d); }
         if (d.x < -60) d.x = W + 60;
         else if (d.x > W + 60) d.x = -60;
@@ -942,6 +965,59 @@
     lastPX = e.clientX;
   });
 
+  function titleOCenter() {
+    const heroEl = document.querySelector('.hero');
+    const title = document.querySelector('.hero h1');
+    if (!heroEl || !title || heroEl.classList.contains('hidden') ||
+        !title.firstChild || typeof document.createRange !== 'function') return null;
+    const index = (title.textContent || '').indexOf('O');
+    if (index < 0) return null;
+    try {
+      const range = document.createRange();
+      range.setStart(title.firstChild, index);
+      range.setEnd(title.firstChild, index + 1);
+      const rect = range.getBoundingClientRect();
+      if (!(rect.width > 0 && rect.height > 0)) return null;
+      return {
+        x: rect.left + rect.width / 2,
+        y: rect.top + rect.height / 2,
+        width: rect.width,
+        height: rect.height
+      };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function triggerTitleSun(x, y) {
+    const center = titleOCenter();
+    if (!center || !titleSunEl || !titleSunEl.classList) return false;
+    const radius = Math.max(14, Math.min(center.width, center.height) * 0.42);
+    const dx = x - center.x;
+    const dy = y - center.y;
+    if (dx * dx + dy * dy > radius * radius) return false;
+
+    const size = Math.max(100, Math.min(center.width, center.height) * 2.8);
+    titleSunEl.style.left = center.x + 'px';
+    titleSunEl.style.top = center.y + 'px';
+    titleSunEl.style.width = size + 'px';
+    titleSunEl.style.height = size + 'px';
+    titleSunEl.classList.remove('visible');
+    void titleSunEl.offsetWidth;
+    titleSunEl.classList.add('visible');
+    clearTimeout(titleSunTimer);
+    titleSunTimer = setTimeout(() => {
+      titleSunEl.classList.remove('visible');
+      titleSunTimer = null;
+    }, 2400);
+    titleCalmUntil = performance.now() + 2400;
+
+    if (audioOn && audioCtx && padFilter && audioCtx.state === 'running') {
+      padNote(440, audioCtx.currentTime + 0.05, 4, 1.2);
+    }
+    return true;
+  }
+
   window.addEventListener('pointerdown', e => {
     if (e.pointerType === 'mouse') {
       mouse.lastMove = performance.now();
@@ -949,6 +1025,11 @@
     }
     if (audioOn) ensureAudio(); // sblocca l'audio nel gesture utente
     if (e.target instanceof Element && e.target.closest('.panel')) return;
+    if (triggerTitleSun(e.clientX, e.clientY)) {
+      clickTimes.length = 0;
+      mouse.pulse = 1;
+      return;
+    }
     const clickNow = performance.now();
     const clickX = e.clientX;
     const upper = e.clientY <= H * 0.75;
@@ -1044,6 +1125,11 @@
   const heroBtn = document.getElementById('heroBtn');
   heroBtn.addEventListener('click', () => {
     const hidden = hero.classList.toggle('hidden');
+    if (hidden && titleSunEl) {
+      titleSunEl.classList.remove('visible');
+      titleCalmUntil = 0;
+      clearTimeout(titleSunTimer);
+    }
     heroBtn.classList.toggle('active', !hidden);
     renderIcons();
     saveSettings();

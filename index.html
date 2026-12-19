@@ -270,6 +270,8 @@
   // ---------- easter egg ----------
   const clickTimes = [];
   const titleSunEl = document.getElementById('title-sun');
+  const TITLE_LETTER_NOTES = [220.00, 261.63, 329.63, 392.00, 493.88, 523.25, 659.25];
+  const LETTER_IDLE_RESUME = 8000;
   let titleSunTimer = null;
   let titleCalmUntil = 0;
 
@@ -344,6 +346,7 @@
   let splashBuf = null, splashLoadPromise = null;
   let lastThunderAt = -Infinity;
   let padFilter = null, padGain = null, padTimer = null, padChordIdx = 0;
+  let letterGain = null, padResumeTimer = null, padPaused = false, padLastNoteEnd = 0;
   const PAD_MAX_GAIN = 1.8;
 
   // Pad atmosferico: progressione lenta di accorde morbidi
@@ -465,35 +468,46 @@
       padFilter.connect(padGain); padGain.connect(master);
       const padSend = audioCtx.createGain(); padSend.gain.value = 0.25;
       padGain.connect(padSend); padSend.connect(convolver);
+
+      // Le note delle lettere hanno un bus proprio: il pad puo dissiparsi senza tagliarle.
+      letterGain = audioCtx.createGain();
+      letterGain.gain.value = 1;
+      letterGain.connect(master);
+      const letterSend = audioCtx.createGain(); letterSend.gain.value = 0.2;
+      letterGain.connect(letterSend); letterSend.connect(convolver);
     }
     if (audioCtx.state === 'suspended') audioCtx.resume();
     loadSplashBuffer();
     updateRainLevel();
     updatePadLevel();
-    if (!padTimer) padChord();
+    if (!padTimer && !padPaused) padChord();
   }
 
-  function padNote(freq, t0, dur, attack) {
+  function padNote(freq, t0, dur, attack, destination = padFilter, level = 0.04) {
     const osc = audioCtx.createOscillator();
     osc.type = 'sine';
     osc.frequency.value = freq;
     const g = audioCtx.createGain();
     g.gain.setValueAtTime(0.0001, t0);
-    g.gain.exponentialRampToValueAtTime(0.04, t0 + attack);
+    g.gain.exponentialRampToValueAtTime(level, t0 + attack);
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur); // rilascio lentissimo
-    osc.connect(g); g.connect(padFilter);
+    osc.connect(g); g.connect(destination);
     osc.start(t0); osc.stop(t0 + dur + 0.1);
+    return t0 + dur + 0.1;
   }
 
   function padChord() {
-    if (!audioOn || !audioCtx || audioCtx.state !== 'running') { padTimer = null; return; }
+    if (!audioOn || padPaused || !audioCtx || audioCtx.state !== 'running') { padTimer = null; return; }
     const t0 = audioCtx.currentTime + 0.1;
     const dur = 18;
     const first = padChordIdx === 0;
     const attack = first ? 1.2 : 3; // il primo acorde entra subito, i successivi con dissolvenza morbida
     const chord = PAD_CHORDS[padChordIdx % PAD_CHORDS.length];
     padChordIdx++;
-    for (const f of chord) padNote(f, t0, dur, attack);
+    for (const f of chord) {
+      const end = padNote(f, t0, dur, attack);
+      padLastNoteEnd = Math.max(padLastNoteEnd, end);
+    }
     padTimer = setTimeout(padChord, (dur - 6) * 1000); // acorde successivi con overlap
   }
 
@@ -508,9 +522,46 @@
   }
 
   function updatePadLevel() {
-    if (!audioCtx || !padGain) return;
+    if (!audioCtx || !padGain || padPaused) return;
     const v = Number(document.getElementById('padVolume').value) / 100;
     padGain.gain.setTargetAtTime(v * PAD_MAX_GAIN, audioCtx.currentTime, 0.4);
+  }
+
+  function schedulePadResume() {
+    clearTimeout(padResumeTimer);
+    padResumeTimer = null;
+    if (!padPaused || !audioOn || !audioCtx) return;
+    const remaining = Math.max(0, padLastNoteEnd - audioCtx.currentTime + 0.35);
+    const delay = Math.max(LETTER_IDLE_RESUME, remaining * 1000);
+    padResumeTimer = setTimeout(() => {
+      padResumeTimer = null;
+      if (!padPaused || !audioOn || !audioCtx || !padGain) return;
+      padPaused = false;
+      const now = audioCtx.currentTime;
+      if (padGain.gain.cancelScheduledValues) padGain.gain.cancelScheduledValues(now);
+      padGain.gain.setValueAtTime(0, now);
+      updatePadLevel();
+      padChord();
+    }, delay);
+  }
+
+  function pausePadForLetters() {
+    if (!audioOn || !audioCtx || !padGain) return;
+    clearTimeout(padResumeTimer);
+    padResumeTimer = null;
+    if (!padPaused) {
+      padPaused = true;
+      clearTimeout(padTimer);
+      padTimer = null;
+      const now = audioCtx.currentTime;
+      const end = Math.max(now, padLastNoteEnd);
+      const current = Number.isFinite(padGain.gain.value) ? padGain.gain.value : 0;
+      if (padGain.gain.cancelScheduledValues) padGain.gain.cancelScheduledValues(now);
+      padGain.gain.setValueAtTime(current, now);
+      padGain.gain.setValueAtTime(current, end);
+      padGain.gain.linearRampToValueAtTime(0, end + 0.35);
+    }
+    schedulePadResume();
   }
 
   // distance: 0 = fulmine vicinissimo, 1 = lontanissimo
@@ -966,38 +1017,37 @@
     lastPX = e.clientX;
   });
 
-  function titleOCenter() {
+  function titleLetterAt(x, y) {
     const heroEl = document.querySelector('.hero');
     const title = document.querySelector('.hero h1');
     if (!heroEl || !title || heroEl.classList.contains('hidden') ||
         !title.firstChild || typeof document.createRange !== 'function') return null;
-    const index = (title.textContent || '').indexOf('O');
-    if (index < 0) return null;
-    try {
-      const range = document.createRange();
-      range.setStart(title.firstChild, index);
-      range.setEnd(title.firstChild, index + 1);
-      const rect = range.getBoundingClientRect();
-      if (!(rect.width > 0 && rect.height > 0)) return null;
-      return {
-        x: rect.left + rect.width / 2,
-        y: rect.top + rect.height / 2,
-        width: rect.width,
-        height: rect.height
-      };
-    } catch (e) {
-      return null;
+    const text = title.textContent || '';
+    for (let i = 0; i < text.length; i++) {
+      if (text[i] === ' ') continue;
+      try {
+        const range = document.createRange();
+        range.setStart(title.firstChild, i);
+        range.setEnd(title.firstChild, i + 1);
+        const rect = range.getBoundingClientRect();
+        if (!(rect.width > 0 && rect.height > 0)) continue;
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        const radius = Math.max(12, Math.min(rect.width, rect.height) * 0.42);
+        const dx = x - cx;
+        const dy = y - cy;
+        if (dx * dx + dy * dy <= radius * radius) {
+          return { index: i, char: text[i], x: cx, y: cy, width: rect.width, height: rect.height };
+        }
+      } catch (e) {
+        return null;
+      }
     }
+    return null;
   }
 
-  function triggerTitleSun(x, y) {
-    const center = titleOCenter();
-    if (!center || !titleSunEl || !titleSunEl.classList) return false;
-    const radius = Math.max(14, Math.min(center.width, center.height) * 0.42);
-    const dx = x - center.x;
-    const dy = y - center.y;
-    if (dx * dx + dy * dy > radius * radius) return false;
-
+  function showTitleSun(center) {
+    if (!titleSunEl || !titleSunEl.classList) return;
     const size = Math.max(100, Math.min(center.width, center.height) * 2.8);
     titleSunEl.style.left = center.x + 'px';
     titleSunEl.style.top = center.y + 'px';
@@ -1012,11 +1062,13 @@
       titleSunTimer = null;
     }, 2400);
     titleCalmUntil = performance.now() + 2400;
+  }
 
-    if (audioOn && audioCtx && padFilter && audioCtx.state === 'running') {
-      padNote(440, audioCtx.currentTime + 0.05, 4, 1.2);
-    }
-    return true;
+  function playLetterNote(letter) {
+    if (!audioOn || !audioCtx || !letterGain) return;
+    const freq = TITLE_LETTER_NOTES[letter.index];
+    if (!freq) return;
+    padNote(freq, audioCtx.currentTime + 0.02, 3.2, 0.08, letterGain, 0.12);
   }
 
   window.addEventListener('pointerdown', e => {
@@ -1026,9 +1078,13 @@
     }
     if (audioOn) ensureAudio(); // sblocca l'audio nel gesture utente
     if (e.target instanceof Element && e.target.closest('.panel')) return;
-    if (triggerTitleSun(e.clientX, e.clientY)) {
+    const titleLetter = titleLetterAt(e.clientX, e.clientY);
+    if (titleLetter) {
       clickTimes.length = 0;
       mouse.pulse = 1;
+      if (titleLetter.char === 'O') showTitleSun(titleLetter);
+      playLetterNote(titleLetter);
+      pausePadForLetters();
       return;
     }
     const clickNow = performance.now();
@@ -1098,6 +1154,7 @@
     audioBtn.classList.toggle('active', audioOn);
     if (audioOn) {
       ensureAudio();
+      if (padPaused) schedulePadResume();
     } else if (audioCtx) {
       audioCtx.suspend();
     }

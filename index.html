@@ -230,8 +230,6 @@
   ];
   const dropLayers = [[], [], []];
   const ripples = [];
-  const wakes = [];
-  let activeWaterWake = null;
   const particles = [];
   const mists = [];
 
@@ -710,96 +708,6 @@
     wind.target = clamp(wind.target + rand(-250, 250), -700, 700);
   }
 
-  // Scia d'acqua: la larghezza segue la profondità del piano acquatico.
-  function waterDepth(y) {
-    if (!H) return 0;
-    const depth = clamp((y - H * 0.75) / (H * 0.25), 0, 1);
-    return depth * depth * (3 - 2 * depth);
-  }
-
-  function addWaterRipple(x, y) {
-    const depth = waterDepth(y);
-    const scale = 0.35 + depth * 0.65;
-    wakes.push({
-      x, y,
-      r: 1.5 * scale,
-      maxR: rand(30, 52) * scale,
-      speed: rand(25, 42) * scale,
-      flat: 0.18 + depth * 0.18,
-      base: rand(0.38, 0.58) * (0.5 + depth * 0.5),
-      scale,
-      seed: rand(0, Math.PI * 2),
-      inner: Math.random() < 0.35,
-    });
-    if (wakes.length > 180) wakes.splice(0, wakes.length - 180);
-    // Piccole gocce di schiuma: moto libero e gravità ridotta, come acqua disturbata.
-    if (particles.length < 700) {
-      const count = Math.random() < 0.35 ? 2 : 1;
-      for (let i = 0; i < count; i++) {
-        particles.push({
-          x: x + rand(-3, 3),
-          y: y + rand(-2, 2),
-          vx: rand(-22, 22) * scale,
-          vy: rand(-42, -12) * scale,
-          life: rand(0.35, 0.7),
-          max: 0.7,
-          size: Math.max(0.45, rand(1, 2.2) * scale),
-          gravity: 160 * scale,
-        });
-      }
-    }
-    if (particles.length > 750) particles.splice(0, particles.length - 750);
-  }
-
-  function drawWaterWake() {
-    ctx.save();
-    for (const r of wakes) {
-      if (!(r.r > 0) || !isFinite(r.r)) continue;
-      const progress = r.r / r.maxR;
-      const alpha = (1 - progress) * r.base;
-      if (alpha <= 0) continue;
-      ctx.strokeStyle = 'rgba(175, 215, 255, ' + alpha + ')';
-      ctx.lineWidth = 1.3;
-      ctx.beginPath();
-      ctx.ellipse(r.x, r.y, r.r, r.r * r.flat, 0, 0, Math.PI * 2);
-      ctx.stroke();
-      if (r.inner && progress < 0.7) {
-        ctx.strokeStyle = 'rgba(195, 225, 255, ' + (alpha * 0.35) + ')';
-        ctx.lineWidth = 0.8;
-        ctx.beginPath();
-        ctx.ellipse(r.x, r.y, r.r * 0.58, r.r * 0.58 * r.flat, 0, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-      // Due minuscole schiumate ruotano con l'onda, senza formare una linea continua.
-      for (let j = 0; j < 2; j++) {
-        const angle = r.seed + j * Math.PI;
-        const foamX = r.x + Math.cos(angle) * r.r * 0.72;
-        const foamY = r.y + Math.sin(angle) * r.r * 0.72 * r.flat;
-        const foamSize = Math.max(0.35, r.scale * (j === 0 ? 1.6 : 1.0));
-        ctx.fillStyle = 'rgba(215, 235, 255, ' + (alpha * 0.9) + ')';
-        ctx.beginPath();
-        ctx.ellipse(foamX, foamY, foamSize, foamSize * 0.45, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-    ctx.restore();
-  }
-
-  function startWaterWake(e) {
-    if (activeWaterWake) endWaterWake();
-    activeWaterWake = {
-      id: e.pointerId,
-      x: e.clientX, y: e.clientY,
-      tx: e.clientX, ty: e.clientY,
-      lastRippleX: e.clientX,
-      lastRippleY: e.clientY,
-    };
-  }
-
-  function endWaterWake() {
-    activeWaterWake = null;
-  }
-
   // ---------- fulmine ----------
 
   function makeBolt(x0, y0, x1, y1, disc, iterations) {
@@ -925,36 +833,11 @@
       if (r.r >= r.maxR) ripples.splice(i, 1);
     }
 
-    if (activeWaterWake) {
-      const w = activeWaterWake;
-      const k = Math.min(1, dt * 18);
-      w.x += (w.tx - w.x) * k;
-      w.y += (w.ty - w.y) * k;
-      const dx = w.x - w.lastRippleX;
-      const dy = w.y - w.lastRippleY;
-      const distance = Math.hypot(dx, dy);
-      if (distance >= 16) {
-        const steps = Math.min(6, Math.max(1, Math.floor(distance / 16)));
-        for (let i = 1; i <= steps; i++) {
-          const t = i / steps;
-          addWaterRipple(w.lastRippleX + dx * t, w.lastRippleY + dy * t);
-        }
-        w.lastRippleX = w.x;
-        w.lastRippleY = w.y;
-      }
-    }
-
-    for (let i = wakes.length - 1; i >= 0; i--) {
-      const r = wakes[i];
-      r.r += r.speed * dt;
-      if (r.r >= r.maxR) wakes.splice(i, 1);
-    }
-
     for (let i = particles.length - 1; i >= 0; i--) {
       const p = particles[i];
       p.life -= dt;
       if (p.life <= 0) { particles.splice(i, 1); continue; }
-      p.vy += (p.gravity === undefined ? 900 : p.gravity) * dt;
+      p.vy += 900 * dt;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
     }
@@ -998,9 +881,6 @@
       }
       ctx.stroke();
     }
-
-    // scia d'acqua del puntatore: increspature e schiuma, non una fascia solida
-    drawWaterWake();
 
     // ondulazioni
     ctx.lineWidth = 1;
@@ -1100,27 +980,8 @@
   });
 
   let lastPX = null;
-
-  function updateWaterWake(e, overPanel) {
-    const inWater = !overPanel && e.clientY > H * 0.75;
-    const samePointer = activeWaterWake && activeWaterWake.id === e.pointerId;
-    const dragging = e.type === 'pointerdown' || e.buttons > 0 || (samePointer && e.pointerType !== 'mouse');
-    if (!inWater || !dragging) {
-      if (samePointer) endWaterWake();
-      return;
-    }
-    if (!activeWaterWake) {
-      if (e.type === 'pointerdown') startWaterWake(e);
-      return;
-    }
-    if (!samePointer) return;
-    activeWaterWake.tx = e.clientX;
-    activeWaterWake.ty = e.clientY;
-  }
-
   window.addEventListener('pointermove', e => {
     const overPanel = e.target instanceof Element && e.target.closest('.panel');
-    updateWaterWake(e, overPanel);
     if (e.pointerType === 'mouse') {
       if (!mouse.init) { mouse.x = e.clientX; mouse.y = e.clientY; mouse.init = true; }
       mouse.tx = e.clientX; mouse.ty = e.clientY;
@@ -1191,13 +1052,11 @@
   window.addEventListener('blur', () => {
     windowBlurred = true;
     lastLetterKey = null;
-    endWaterWake();
   });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       windowBlurred = true;
       lastLetterKey = null;
-      endWaterWake();
     }
   });
 
@@ -1231,11 +1090,7 @@
       setCursorIdle(false);
     }
     if (audioOn) ensureAudio(); // sblocca l'audio nel gesture utente
-    if (e.target instanceof Element && e.target.closest('.panel')) {
-      endWaterWake();
-      return;
-    }
-    updateWaterWake(e, false);
+    if (e.target instanceof Element && e.target.closest('.panel')) return;
     const titleLetter = titleLetterAt(e.clientX, e.clientY);
     if (titleLetter) {
       clickTimes.length = 0;
@@ -1278,16 +1133,8 @@
     }
   });
 
-  window.addEventListener('pointerup', e => {
-    if (activeWaterWake && activeWaterWake.id === e.pointerId) endWaterWake();
-  });
-  window.addEventListener('pointercancel', e => {
-    if (activeWaterWake && activeWaterWake.id === e.pointerId) endWaterWake();
-  });
-
   document.addEventListener('pointerleave', () => {
     mouse.active = false;
-    endWaterWake();
     setCursorIdle(false);
   });
 

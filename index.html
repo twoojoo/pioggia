@@ -667,7 +667,7 @@
 
   function triggerBolt(atX, distance, manual) {
     const x0 = atX !== undefined ? atX : rand(W * 0.1, W * 0.9);
-    boltPts = makeBolt(x0, -20, x0 + rand(-120, 120), H * rand(0.86, 0.96), 90, 5);
+    boltPts = makeBolt(x0, -20, x0 + rand(-120, 120), H * 0.9, 90, 5);
     boltLife = 0.45;
     boltWide = false;
     flash = 1;
@@ -792,59 +792,24 @@
 
   function drawBolt() {
     const a = clamp(boltLife / 0.28, 0, 1);
-    const first = boltPts[0];
     const last = boltPts[boltPts.length - 1];
-    const fadeStart = 0.62;
-    const baseWidth = boltWide ? 1.6 : 1;
-    const glowWidth = boltWide ? 3.5 : 2.2;
-    const fadeIndex = Math.min(
-      boltPts.length - 1,
-      Math.max(1, Math.floor((boltPts.length - 1) * fadeStart))
-    );
-    const fadeAt = i => {
-      const progress = i / (boltPts.length - 1);
-      const remaining = 1 - clamp((progress - fadeStart) / (1 - fadeStart), 0, 1);
-      return remaining * remaining * (3 - 2 * remaining);
-    };
 
-    ctx.save();
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-
-    // Alone e nucleo pieni fino all'inizio della dissolvenza.
+    // Fulmine originale: alone e nucleo mantengono il loro aspetto.
     ctx.beginPath();
-    ctx.moveTo(first.x, first.y);
-    for (let i = 1; i <= fadeIndex; i++) ctx.lineTo(boltPts[i].x, boltPts[i].y);
-    ctx.shadowColor = 'rgba(160, 190, 255, ' + (a * 0.9) + ')';
+    ctx.moveTo(boltPts[0].x, boltPts[0].y);
+    for (let i = 1; i < boltPts.length; i++) ctx.lineTo(boltPts[i].x, boltPts[i].y);
+    ctx.save();
+    ctx.shadowColor = 'rgba(160, 190, 255, 0.9)';
     ctx.shadowBlur = 26;
-    ctx.strokeStyle = 'rgba(160, 190, 255, ' + (a * 0.9) + ')';
-    ctx.lineWidth = glowWidth;
+    ctx.strokeStyle = 'rgba(205, 225, 255, ' + a + ')';
+    ctx.lineWidth = boltWide ? 3.5 : 2.2;
     ctx.stroke();
-    ctx.shadowBlur = 0;
-    ctx.strokeStyle = 'rgba(255, 255, 255, ' + a + ')';
-    ctx.lineWidth = baseWidth;
-    ctx.stroke();
-
-    // Nell'ultima parte alone e nucleo svaniscono insieme, segmento per segmento.
-    for (let i = fadeIndex + 1; i < boltPts.length; i++) {
-      const fade = fadeAt(i);
-      if (fade <= 0) continue;
-      ctx.beginPath();
-      ctx.moveTo(boltPts[i - 1].x, boltPts[i - 1].y);
-      ctx.lineTo(boltPts[i].x, boltPts[i].y);
-      ctx.shadowColor = 'rgba(160, 190, 255, ' + (a * 0.9 * fade) + ')';
-      ctx.shadowBlur = 26;
-      ctx.strokeStyle = 'rgba(160, 190, 255, ' + (a * 0.9 * fade) + ')';
-      ctx.lineWidth = glowWidth * (0.25 + 0.75 * fade);
-      ctx.stroke();
-      ctx.shadowBlur = 0;
-      ctx.strokeStyle = 'rgba(255, 255, 255, ' + (a * fade) + ')';
-      ctx.lineWidth = baseWidth * (0.2 + 0.8 * fade);
-      ctx.stroke();
-    }
     ctx.restore();
+    ctx.strokeStyle = 'rgba(255, 255, 255, ' + a + ')';
+    ctx.lineWidth = boltWide ? 1.6 : 1;
+    ctx.stroke();
 
-    // Una nebbia soffusa integra l'estremita con l'ambiente.
+    // Manteniamo solo la nebbia soffusa all'estremita.
     const mistR = boltWide ? 120 : 75;
     ctx.globalAlpha = a * (boltWide ? 0.34 : 0.26);
     ctx.drawImage(blob, last.x - mistR, last.y - mistR, mistR * 2, mistR * 2);
@@ -1007,13 +972,13 @@
     let eggBolt = false;
     if (clickTimes.length >= 5) {
       clickTimes.length = 0;
-      boltPts = makeBolt(clickX, -20, clickX + rand(-90, 90), H * rand(0.9, 0.98), 140, 6);
+      boltPts = makeBolt(clickX, -20, clickX + rand(-90, 90), H * 0.95, 140, 6);
       boltLife = 1.8;
       boltWide = true;
       flash = 1;
       thunder(0, true);
       setTimeout(() => { // secondo colpo per rendere l'easter egg evidente
-        boltPts = makeBolt(clickX, -20, clickX + rand(-90, 90), H * rand(0.9, 0.98), 140, 6);
+        boltPts = makeBolt(clickX, -20, clickX + rand(-90, 90), H * 0.95, 140, 6);
         boltLife = 1.4;
         boltWide = true;
         flash = Math.max(flash, 0.8);
